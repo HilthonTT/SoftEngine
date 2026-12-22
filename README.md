@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo/softengine.svg" alt="SoftEngine logo: a triangle rasterized into shaded pixels" width="128" height="128">
+  <img src="docs/logo/softengine.svg" alt="SoftEngine logo: a cube outlined in orange, one face rasterized into shaded pixels" width="128" height="128">
 </p>
 
 # SoftEngine
