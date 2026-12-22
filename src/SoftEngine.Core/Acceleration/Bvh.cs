@@ -217,7 +217,9 @@ public sealed class Bvh
         var pivot = Vector3.Cross(ray.Direction, edge2);
         var determinant = Vector3.Dot(edge1, pivot);
 
-        if (MathF.Abs(determinant) < epsilon)
+        // Relative to the lengths involved: an absolute limit would reject every triangle of a
+        // finely tessellated mesh, not just the ones the ray runs along.
+        if (determinant * determinant <= 1e-14f * edge1.LengthSquared() * pivot.LengthSquared())
         {
             return false;
         }

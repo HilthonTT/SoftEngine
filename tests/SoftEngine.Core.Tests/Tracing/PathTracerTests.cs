@@ -74,6 +74,40 @@ public class PathTracerTests
         return new LinearColor(r / pixels, g / pixels, b / pixels);
     }
 
+    /// <summary>A map cannot be read without texture coordinates, whatever the scene's other meshes bring.</summary>
+    [Fact]
+    public void AMappedMeshWithoutTexCoords_KeepsItsDiffuseColour()
+    {
+        static LinearColor Render(bool withNeighbour)
+        {
+            var floor = Floor(20f, new ColorRGB(0, 255, 0));
+            floor.Material.DiffuseMap = new Texture(1, 1, [unchecked((int)0xFFFF0000)]);
+
+            var world = new SimpleWorld { Meshes = [floor] };
+            world.Lights.Add(new DirectionalLight { Direction = -Vector3.UnitY });
+
+            if (withNeighbour)
+            {
+                var neighbour = Floor(1f, ColorRGB.White);
+                neighbour.Position = new Vector3(500f, 0f, 0f);
+                neighbour.TexCoords = [Vector2.Zero, Vector2.UnitX, Vector2.One, Vector2.UnitY];
+                world.Meshes.Add(neighbour);
+            }
+
+            var scene = LookingDown(world);
+            Tracer().Render(scene, null);
+
+            return Mean(scene.Surface);
+        }
+
+        var alone = Render(withNeighbour: false);
+        var beside = Render(withNeighbour: true);
+
+        Assert.True(alone.G > alone.R);
+        Assert.Equal(alone.G, beside.G, 3);
+        Assert.Equal(alone.R, beside.R, 3);
+    }
+
     private static PathTracer Tracer(int samples = 8, int bounces = 0)
     {
         var tracer = new PathTracer();

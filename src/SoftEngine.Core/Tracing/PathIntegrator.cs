@@ -388,26 +388,29 @@ internal sealed class PathIntegrator
         var mesh = geometry.Mesh(triangle);
         var material = mesh.Material;
 
-        var uv = geometry.HasTexCoords
+        // Per mesh: the geometry has coordinates as soon as any mesh in the scene brings them.
+        var mapped = mesh.TexCoords is { } texCoords && texCoords.Length == mesh.Vertices.Length;
+
+        var uv = mapped
             ? geometry.TexCoord(triangle, 0) * w + geometry.TexCoord(triangle, 1) * u + geometry.TexCoord(triangle, 2) * v
             : Vector2.Zero;
 
-        var albedo = Albedo(geometry, triangle, mesh, material, uv);
+        var albedo = Albedo(geometry, triangle, mesh, material, mapped, uv);
 
         var metallic = material?.Metallic ?? 0f;
         var roughness = material?.Roughness ?? 0.5f;
 
-        if (material?.MetallicMap is { } metallicMap)
+        if (mapped && material?.MetallicMap is { } metallicMap)
         {
             metallic *= metallicMap.Sample(uv.X, uv.Y).B * (1f / 255f);
         }
 
-        if (material?.RoughnessMap is { } roughnessMap)
+        if (mapped && material?.RoughnessMap is { } roughnessMap)
         {
             roughness *= roughnessMap.Sample(uv.X, uv.Y).G * (1f / 255f);
         }
 
-        if (material?.NormalMap is { } normalMap && geometry.HasTangents)
+        if (mapped && material?.NormalMap is { } normalMap && geometry.HasTangents)
         {
             normal = TiltedNormal(geometry, triangle, normal, normalMap, uv, material.NormalStrength, w, u, v);
         }
@@ -418,7 +421,7 @@ internal sealed class PathIntegrator
         {
             LinearColor authored = material.Emissive;
 
-            emissive = material.EmissiveMap is { } emissiveMap
+            emissive = mapped && material.EmissiveMap is { } emissiveMap
                 ? material.EmissiveStrength * (authored * (LinearColor)emissiveMap.Sample(uv.X, uv.Y))
                 : material.EmissiveStrength * authored;
         }
@@ -438,11 +441,11 @@ internal sealed class PathIntegrator
         };
     }
 
-    private static LinearColor Albedo(SceneGeometry geometry, int triangle, IMesh mesh, Material? material, Vector2 uv)
+    private static LinearColor Albedo(SceneGeometry geometry, int triangle, IMesh mesh, Material? material, bool mapped, Vector2 uv)
     {
         if (material is not null)
         {
-            if (material.DiffuseMap is { } map && geometry.HasTexCoords)
+            if (mapped && material.DiffuseMap is { } map)
             {
                 return map.Sample(uv.X, uv.Y);
             }
@@ -450,7 +453,7 @@ internal sealed class PathIntegrator
             return material.Diffuse;
         }
 
-        if (mesh.Texture is { } texture && geometry.HasTexCoords)
+        if (mapped && mesh.Texture is { } texture)
         {
             return texture.Sample(uv.X, uv.Y);
         }

@@ -40,6 +40,21 @@ public class PickingTests
         };
     }
 
+    [Fact]
+    public void ATriangleFarSmallerThanAUnitIsStillHit()
+    {
+        const float size = 1e-5f;
+
+        var (a, b, c) = (new Vector3(-size, -size, 0f), new Vector3(size, -size, 0f), new Vector3(0f, size, 0f));
+        var ray = new Ray(new Vector3(0f, 0f, 1f), -Vector3.UnitZ);
+
+        Assert.True(ScenePicker.IntersectsTriangle(ray, a, b, c, out var picked));
+        Assert.Equal(1f, picked, 4);
+
+        Assert.True(SoftEngine.Core.Acceleration.Bvh.IntersectsTriangle(ray, a, b, c, out var traced, out _, out _));
+        Assert.Equal(1f, traced, 4);
+    }
+
     #region The ray
 
     [Fact]
