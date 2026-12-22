@@ -80,4 +80,26 @@ public readonly struct Triangle(int p0, int p1, int p2)
 
         return Vector3.Dot(centroid, normal) >= 0;
     }
+
+    /// <summary>Whether the triangle shows its back to the camera.</summary>
+    /// <param name="vertexBuffer">The mesh's transformed vertices.</param>
+    /// <param name="orthographic">
+    /// The view rays are parallel, so the direction to the face is -Z everywhere rather than the
+    /// line from the eye to it.
+    /// </param>
+    /// <param name="mirrored">The world matrix mirrors the mesh, which reverses its winding.</param>
+    public readonly bool IsFacingBack(VertexBuffer vertexBuffer, bool orthographic, bool mirrored)
+    {
+        if (!orthographic && !mirrored)
+        {
+            return IsFacingBack(vertexBuffer);
+        }
+
+        var (v0, v1, v2) = (vertexBuffer.Vertices[I0].View, vertexBuffer.Vertices[I1].View, vertexBuffer.Vertices[I2].View);
+
+        var normal = Vector3.Cross(v1 - v0, v2 - v0);
+        var away = orthographic ? -normal.Z : Vector3.Dot(v0 + v1 + v2, normal);
+
+        return mirrored ? away <= 0 : away >= 0;
+    }
 }

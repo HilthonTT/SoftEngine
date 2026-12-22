@@ -31,6 +31,7 @@ public sealed class OcclusionCuller
 
     private Matrix4x4 _projection;
     private bool _prepared;
+    private bool _backFaceCulling;
 
     private readonly record struct Candidate(int MeshIndex, float ScreenExtent, int TriangleCount);
 
@@ -46,11 +47,13 @@ public sealed class OcclusionCuller
         in Matrix4x4 projectionMatrix,
         ReadOnlySpan<Vector4> frustumPlanes,
         int width,
-        int height)
+        int height,
+        bool backFaceCulling = false)
     {
         ArgumentNullException.ThrowIfNull(world, nameof(world));
 
         _projection = projectionMatrix;
+        _backFaceCulling = backFaceCulling;
         _prepared = false;
 
         OccluderCount = 0;
@@ -253,6 +256,11 @@ public sealed class OcclusionCuller
             var mesh = meshes[index];
             var offset = _vertexOffset[index];
 
+            // A face the renderer culls is not drawn, so it must not hide anything either.
+            var faces = !_backFaceCulling
+                ? OccluderFaces.Both
+                : mesh.WorldMatrix.GetDeterminant() < 0f ? OccluderFaces.Clockwise : OccluderFaces.CounterClockwise;
+
             foreach (var triangle in mesh.Triangles)
             {
                 _buffer.AddTriangle(
@@ -260,7 +268,8 @@ public sealed class OcclusionCuller
                     _projected[offset + triangle.I1],
                     _projected[offset + triangle.I2],
                     rowFrom,
-                    rowTo);
+                    rowTo,
+                    faces);
             }
         }
     }

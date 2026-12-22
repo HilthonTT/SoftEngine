@@ -16,6 +16,9 @@ public interface IPainter
 
     bool SupportsTiles => true;
 
+    /// <summary>Whether triangles are drawn solid, and so hide what is behind them.</summary>
+    bool FillsTriangles => true;
+
     TextureFiltering Filtering => TextureFiltering.Bilinear;
 
     bool UseMipMaps => true;

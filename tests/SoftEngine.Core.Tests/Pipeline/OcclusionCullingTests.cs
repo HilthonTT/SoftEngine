@@ -145,6 +145,41 @@ public class OcclusionCullingTests
         Assert.Equal(0, renderer.Stats.OccludedMeshCount);
     }
 
+    /// <summary>With culling on, a wall seen from behind is not drawn, so it hides nothing.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WallSeenFromBehind_OccludesNothing(bool mirrored)
+    {
+        var wall = Wall(3f, 0f, ColorRGB.Gray);
+
+        if (mirrored)
+        {
+            wall.Scale = new Vector3(-1f, 1f, 1f);
+        }
+        else
+        {
+            wall.Rotation = new SoftEngine.Core.Math.Rotation3D(0f, 180f, 0f);
+        }
+
+        var (renderer, scene) = Build(wall, SmallCube(new Vector3(0f, 0f, -2f)));
+
+        renderer.Render(scene, new GouraudPainter());
+
+        // Mirroring alone does not turn the wall round: its front still faces the camera.
+        Assert.Equal(mirrored ? 1 : 0, renderer.Stats.OccludedMeshCount);
+    }
+
+    [Fact]
+    public void WireframeWall_OccludesNothing()
+    {
+        var (renderer, scene) = Build(Wall(3f, 0f, ColorRGB.Gray), SmallCube(new Vector3(0f, 0f, -2f)));
+
+        renderer.Render(scene, new WireFramePainter());
+
+        Assert.Equal(0, renderer.Stats.OccludedMeshCount);
+    }
+
     [Fact]
     public void HiddenWall_OccludesNothing()
     {

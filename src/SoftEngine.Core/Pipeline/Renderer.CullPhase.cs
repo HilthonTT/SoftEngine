@@ -37,6 +37,8 @@ public sealed partial class Renderer
 
         public bool HasNormals;
 
+        public bool Mirrored;
+
         public Matrix4x4 ModelView;
         public Matrix4x4 World;
 
@@ -189,6 +191,8 @@ public sealed partial class Renderer
 
                 HasNormals = mesh.NormVertices.Length >= vertexCount,
 
+                Mirrored = worldMatrix.GetDeterminant() < 0f,
+
                 ModelView = modelViewMatrix,
                 World = worldMatrix,
                 FirstTriangleBand = _triangleBandCount,
@@ -270,6 +274,11 @@ public sealed partial class Renderer
         var triangles = vbx.Mesh!.Triangles;
 
         var backFaceCulling = _passBackFaceCulling;
+
+        // Set by the vertex pass, which always runs first. A perspective matrix copies -Z into W.
+        var orthographic = _passProjection.M34 == 0f;
+        var mirrored = job.Mirrored;
+
         var list = _bandKept[band];
         list.Clear();
 
@@ -288,7 +297,7 @@ public sealed partial class Renderer
                 continue;
             }
 
-            if (backFaceCulling && t.IsFacingBack(vbx))
+            if (backFaceCulling && t.IsFacingBack(vbx, orthographic, mirrored))
             {
                 facingBack++;
                 continue;

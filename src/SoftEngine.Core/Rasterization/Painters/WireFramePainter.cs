@@ -11,6 +11,8 @@ public sealed class WireFramePainter : IPainter
 
     public bool SupportsTiles => false;
 
+    public bool FillsTriangles => false;
+
     public void DrawTriangle(FrameBuffer surface, ColorRGB color, VertexBuffer vertexBuffer, int triangleIndice, in ScreenTile tile)
     {
         ArgumentNullException.ThrowIfNull(vertexBuffer.Mesh, nameof(vertexBuffer));

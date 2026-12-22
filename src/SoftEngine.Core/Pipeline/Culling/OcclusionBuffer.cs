@@ -2,6 +2,14 @@ using System.Numerics;
 
 namespace SoftEngine.Core.Pipeline.Culling;
 
+/// <summary>Which windings, as seen on screen, an occluder is solid from.</summary>
+public enum OccluderFaces
+{
+    Both,
+    CounterClockwise,
+    Clockwise,
+}
+
 public sealed class OcclusionBuffer
 {
     private const float Far = 1f;
@@ -69,7 +77,7 @@ public sealed class OcclusionBuffer
 
     public void AddTriangle(Vector4 c0, Vector4 c1, Vector4 c2) => AddTriangle(c0, c1, c2, 0, Height);
 
-    public void AddTriangle(Vector4 c0, Vector4 c1, Vector4 c2, int rowFrom, int rowTo)
+    public void AddTriangle(Vector4 c0, Vector4 c1, Vector4 c2, int rowFrom, int rowTo, OccluderFaces faces = OccluderFaces.Both)
     {
         const float minW = 1e-6f;
 
@@ -90,6 +98,13 @@ public sealed class OcclusionBuffer
         var area = Edge(p0, p1, p2.X, p2.Y);
 
         if (MathF.Abs(area) < 1e-9f)
+        {
+            return;
+        }
+
+        // Pixel rows run downwards, so a counter-clockwise triangle has a negative area here.
+        if ((faces == OccluderFaces.CounterClockwise && area > 0f) ||
+            (faces == OccluderFaces.Clockwise && area < 0f))
         {
             return;
         }

@@ -128,7 +128,7 @@ public sealed partial class Renderer : IRenderer
         Frustum.Build(projectionMatrix, frustumPlanes);
 
         var occlusion = PrepareOcclusion(
-            world, surface, rendererSettings, viewMatrix, projectionMatrix, frustumPlanes, events);
+            world, painter, surface, rendererSettings, viewMatrix, projectionMatrix, frustumPlanes, events);
 
         var worldBuffer = EnsureWorldBuffer(world);
 
@@ -604,7 +604,8 @@ public sealed partial class Renderer : IRenderer
             var vbx = worldBuffer.VertexBuffers[meshIndex];
             var t = vbx.GetTriangle(triangleIndex);
 
-            _transparentKeys[i] = -(vbx.GetVertex(t.I0).Proj.W + vbx.GetVertex(t.I1).Proj.W + vbx.GetVertex(t.I2).Proj.W);
+            // View depth rather than Proj.W, which an orthographic projection leaves at 1 for all.
+            _transparentKeys[i] = vbx.GetVertex(t.I0).View.Z + vbx.GetVertex(t.I1).View.Z + vbx.GetVertex(t.I2).View.Z;
             _transparentOrder[i] = (meshIndex, triangleIndex);
         }
 

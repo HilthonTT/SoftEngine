@@ -691,6 +691,7 @@ public sealed class GpuRenderer : IRenderer, IDisposable
         program.Set("uOpacity", System.Math.Clamp(opacity, 0f, 1f));
 
         BindMaterial(mesh, cached.Mesh, mode, painter);
+        SetWinding(worldMatrix);
 
         cached.Mesh.Bind();
         cached.Mesh.Draw();
@@ -895,6 +896,7 @@ public sealed class GpuRenderer : IRenderer, IDisposable
             }
 
             _overlayProgram.Set("uModelViewProjection", mesh.WorldMatrix * clip);
+            SetWinding(mesh.WorldMatrix);
 
             cached.Mesh.Bind();
             cached.Mesh.Draw();
@@ -929,6 +931,7 @@ public sealed class GpuRenderer : IRenderer, IDisposable
                 }
 
                 _overdrawProgram.Set("uModelViewProjection", meshes[index].WorldMatrix * clip);
+                SetWinding(meshes[index].WorldMatrix);
 
                 cached.Mesh.Bind();
                 cached.Mesh.Draw();
@@ -948,6 +951,13 @@ public sealed class GpuRenderer : IRenderer, IDisposable
             yield return index;
         }
     }
+
+    /// <summary>
+    /// The front-face winding for a mesh. A world matrix that mirrors reverses every triangle, so
+    /// the winding that means "front" is reversed with it, as the software renderer does.
+    /// </summary>
+    private void SetWinding(in Matrix4x4 worldMatrix) =>
+        _gl.FrontFace(worldMatrix.GetDeterminant() < 0f ? FrontFaceDirection.Ccw : FrontFaceDirection.CW);
 
     private void SetCulling(bool enabled)
     {

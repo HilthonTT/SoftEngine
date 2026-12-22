@@ -171,6 +171,7 @@ public sealed partial class Renderer
 
     private OcclusionCuller? PrepareOcclusion(
         IWorld world,
+        IPainter? painter,
         FrameBuffer surface,
         RendererSettings rendererSettings,
         in Matrix4x4 viewMatrix,
@@ -178,13 +179,15 @@ public sealed partial class Renderer
         ReadOnlySpan<Vector4> frustumPlanes,
         GraphicsEventLog events)
     {
-        if (!rendererSettings.OcclusionCulling || surface.IsProbing)
+        // Only a painter that fills its triangles hides what is behind them.
+        if (!rendererSettings.OcclusionCulling || surface.IsProbing || painter is not { FillsTriangles: true })
         {
             _occlusion.Reset();
             return null;
         }
 
-        _occlusion.Prepare(world, viewMatrix, projectionMatrix, frustumPlanes, surface.Width, surface.Height);
+        _occlusion.Prepare(world, viewMatrix, projectionMatrix, frustumPlanes, surface.Width, surface.Height,
+            rendererSettings.BackFaceCulling);
 
         Stats.OccluderMeshCount = _occlusion.OccluderCount;
 
