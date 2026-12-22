@@ -37,6 +37,11 @@ public partial class Panel3D : UserControl
     private readonly StringBuilder StatDisplay;
     private readonly System.Windows.Forms.Timer _moveTimer;
     private readonly System.Windows.Forms.Timer _animationTimer;
+
+    // Spaces out the path tracer's frames. Timer messages are only delivered when nothing else is
+    // waiting, so asking for the next frame at once would hold up the timer that refreshes the
+    // outliner and the status bar for as long as the image refines.
+    private readonly System.Windows.Forms.Timer _refineTimer = new() { Interval = 1 };
     private readonly HashSet<Keys> _heldKeys = [];
 
     private readonly Stopwatch _animationClock = new();
@@ -272,6 +277,12 @@ public partial class Panel3D : UserControl
 
         _animationTimer = new System.Windows.Forms.Timer { Interval = (int)AnimationInterval };
         _animationTimer.Tick += AdvanceAnimation;
+
+        _refineTimer.Tick += (s, e) =>
+        {
+            _refineTimer.Stop();
+            Invalidate();
+        };
 
         Paint += Panel3D_Paint;
     }
@@ -569,7 +580,7 @@ public partial class Panel3D : UserControl
             return;
         }
 
-        BeginInvoke(Invalidate);
+        _refineTimer.Start();
     }
 
     private int[] PresentablePixels()
@@ -592,6 +603,7 @@ public partial class Panel3D : UserControl
     {
         _moveTimer.Dispose();
         _animationTimer.Dispose();
+        _refineTimer.Dispose();
         bmp?.Dispose();
         bmp = null;
 
