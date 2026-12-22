@@ -55,9 +55,7 @@ public static partial class ColladaImporter
             meshes.Add(new Mesh(
                 buffers.Vertices.ToArray(),
                 buffers.Indices.ToArray().BuildTriangleIndices(buffers.Vertices.Count),
-                buffers.Normals.Count == buffers.Vertices.Count && buffers.Normals.Count > 0
-                    ? buffers.Normals.ToArray()
-                    : null,
+                ResolveNormals(buffers),
                 triangleColors: null));
             progress?.Report(done + share);
         }
@@ -155,6 +153,59 @@ public static partial class ColladaImporter
         }
 
         buffers.Indices.AddRange(vertexIndices);
+    }
+
+    /// <summary>
+    /// The file's normals, or null to have the mesh compute them all. A mesh can mix primitives
+    /// that give normals with ones that do not; the vertices left without get the average of
+    /// their faces, as a zero normal would shade black.
+    /// </summary>
+    private static Vector3[]? ResolveNormals(GeometryBuffers buffers)
+    {
+        var (vertices, indices) = (buffers.Vertices, buffers.Indices);
+
+        if (buffers.Normals.Count != vertices.Count || vertices.Count == 0)
+        {
+            return null;
+        }
+
+        var normals = buffers.Normals.ToArray();
+        var missing = Array.ConvertAll(normals, static normal => normal == Vector3.Zero);
+
+        if (!Array.Exists(missing, static isMissing => isMissing))
+        {
+            return normals;
+        }
+
+        for (var i = 0; i + 2 < indices.Count; i += 3)
+        {
+            var (a, b, c) = (indices[i], indices[i + 1], indices[i + 2]);
+
+            if ((uint)a >= (uint)vertices.Count || (uint)b >= (uint)vertices.Count || (uint)c >= (uint)vertices.Count)
+            {
+                continue;
+            }
+
+            var face = Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]);
+
+            foreach (var corner in (ReadOnlySpan<int>)[a, b, c])
+            {
+                if (missing[corner])
+                {
+                    normals[corner] += face;
+                }
+            }
+        }
+
+        for (var i = 0; i < normals.Length; i++)
+        {
+            if (missing[i] && normals[i] != Vector3.Zero)
+            {
+                normals[i] = Vector3.Normalize(normals[i]);
+            }
+        }
+
+        return normals;
     }
 
     private static int Stride(XElement primitives) =>

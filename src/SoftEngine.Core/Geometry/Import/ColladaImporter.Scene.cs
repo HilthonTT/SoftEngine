@@ -81,7 +81,38 @@ public static partial class ColladaImporter
             }
         }
 
+        MakeNamesUnique(index.Root);
+
         return index;
+    }
+
+    /// <summary>
+    /// COLLADA addresses nodes by id and lets names repeat, but animation channels address them by
+    /// name, so two nodes sharing one would merge their curves. References in the file have been
+    /// indexed under the original names by now and still resolve.
+    /// </summary>
+    private static void MakeNamesUnique(SceneNode root)
+    {
+        var nodes = root.SelfAndDescendants().ToList();
+
+        // Every authored name first, so that a made-up one never takes a name used further down.
+        var taken = nodes.Select(node => node.Name).ToHashSet(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var node in nodes)
+        {
+            if (node.Name.Length == 0 || seen.Add(node.Name))
+            {
+                continue;
+            }
+
+            var name = node.Name;
+
+            for (var n = 2; !taken.Add(node.Name); n++)
+            {
+                node.Name = $"{name}#{n}";
+            }
+        }
     }
 
     private static void ReadNode(XElement element, SceneNode parent, NodeIndex index)
@@ -239,9 +270,7 @@ public static partial class ColladaImporter
             meshes.Add(new Mesh(
                 [.. buffers.Vertices],
                 buffers.Indices.ToArray().BuildTriangleIndices(buffers.Vertices.Count),
-                buffers.Normals.Count == buffers.Vertices.Count && buffers.Normals.Count > 0
-                    ? [.. buffers.Normals]
-                    : null,
+                ResolveNormals(buffers),
                 triangleColors: null));
         }
 

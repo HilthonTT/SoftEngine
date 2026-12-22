@@ -193,6 +193,18 @@ public static class GltfImporter
             }
         }
 
+        private string UnusedName(string wanted)
+        {
+            var name = wanted;
+
+            for (var n = 2; Array.Exists(_nodes, node => node?.Name == name); n++)
+            {
+                name = $"{wanted}.{n}";
+            }
+
+            return name;
+        }
+
         private IEnumerable<int> RootNodeIndices()
         {
             if (root.Scene is { } index && index >= 0 && index < root.Scenes.Count)
@@ -330,13 +342,13 @@ public static class GltfImporter
 
                 var material = ReadMaterial(primitive.Material, out var opacity);
 
-                var vertexColors = ReadVertexColors(primitive, positions.Length);
+                var vertexColors = ReadVertexColors(primitive, positions.Length, material.Diffuse);
 
                 result.Add(new Primitive(
                     positions,
                     triangles,
                     normals is { Length: > 0 } && normals.Length >= positions.Length ? normals : null,
-                    texCoords is { Length: > 0 } && texCoords.Length >= positions.Length ? texCoords : null,
+                    texCoords is { Length: > 0 } && texCoords.Length >= positions.Length ? FlipV(texCoords) : null,
                     tangents is { Length: > 0 } && tangents.Length >= positions.Length ? tangents : null,
                     TriangleColors(triangles, material, vertexColors),
                     material,
@@ -346,6 +358,21 @@ public static class GltfImporter
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// glTF puts V = 0 at the top of the image; the engine, like OBJ, puts it at the bottom.
+        /// The accessor's array is fresh for each read, so it is flipped in place. Tangents need no
+        /// change: their handedness is already defined against the image's upward direction.
+        /// </summary>
+        private static Vector2[] FlipV(Vector2[] texCoords)
+        {
+            for (var i = 0; i < texCoords.Length; i++)
+            {
+                texCoords[i].Y = 1f - texCoords[i].Y;
+            }
+
+            return texCoords;
         }
 
         private static int? Attribute(GltfPrimitive primitive, string name) =>
@@ -406,7 +433,8 @@ public static class GltfImporter
             return [.. valid];
         }
 
-        private ColorRGB[] ReadVertexColors(GltfPrimitive primitive, int vertexCount)
+        /// <summary>COLOR_0, which the spec multiplies by the material's base colour factor.</summary>
+        private ColorRGB[] ReadVertexColors(GltfPrimitive primitive, int vertexCount, LinearColor factor)
         {
             if (Attribute(primitive, "COLOR_0") is not { } accessor ||
                 _buffers.AccessorAt(accessor) is not { } descriptor)
@@ -428,9 +456,9 @@ public static class GltfImporter
             for (var i = 0; i < count; i++)
             {
                 colors[i] = new LinearColor(
-                    floats[i * components],
-                    floats[i * components + 1],
-                    floats[i * components + 2]).ToColorRGB();
+                    floats[i * components] * factor.R,
+                    floats[i * components + 1] * factor.G,
+                    floats[i * components + 2] * factor.B).ToColorRGB();
             }
 
             return colors;
@@ -710,7 +738,7 @@ public static class GltfImporter
 
                     if (string.IsNullOrEmpty(node.Name))
                     {
-                        node.Name = $"node{channel.Target.Node}";
+                        node.Name = UnusedName($"node{channel.Target.Node}");
                     }
 
                     if (!byNode.TryGetValue(node.Name, out var nodeChannel))

@@ -60,7 +60,7 @@ public static class ObjImporter
                     break;
 
                 case "usemtl":
-                    currentGroup = GetOrAddGroup(groups, tokens.Length > 1 ? tokens[1] : string.Empty);
+                    currentGroup = GetOrAddGroup(groups, Argument(lines[lineIndex]));
                     break;
 
                 case "mtllib":
@@ -151,7 +151,7 @@ public static class ObjImporter
             {
                 case "newmtl":
                     current = new ObjMaterial();
-                    materials[tokens.Length > 1 ? tokens[1] : string.Empty] = current;
+                    materials[Argument(line)] = current;
                     break;
 
                 case "Kd" when current is not null:
@@ -183,18 +183,18 @@ public static class ObjImporter
 
                 case "map_Kd" when current is not null:
 
-                    current.DiffuseMap = tokens[^1];
+                    current.DiffuseMap = MapFile(line);
                     break;
 
                 case "map_Ks" when current is not null:
-                    current.SpecularMap = tokens[^1];
+                    current.SpecularMap = MapFile(line);
                     break;
 
                 case "map_Bump" when current is not null:
                 case "map_bump" when current is not null:
                 case "bump" when current is not null:
                 case "norm" when current is not null:
-                    current.NormalMap = tokens[^1];
+                    current.NormalMap = MapFile(line);
                     break;
 
                 case "Pr" when current is not null:
@@ -213,21 +213,69 @@ public static class ObjImporter
                     break;
 
                 case "map_Pr" when current is not null:
-                    current.RoughnessMap = tokens[^1];
+                    current.RoughnessMap = MapFile(line);
                     break;
 
                 case "map_Pm" when current is not null:
-                    current.MetallicMap = tokens[^1];
+                    current.MetallicMap = MapFile(line);
                     break;
 
                 case "map_Ke" when current is not null:
-                    current.EmissiveMap = tokens[^1];
+                    current.EmissiveMap = MapFile(line);
                     break;
 
                 default:
                     break;
             }
         }
+    }
+
+    /// <summary>Everything after the keyword: material and file names may contain spaces.</summary>
+    private static string Argument(string line)
+    {
+        var trimmed = line.AsSpan().Trim();
+        var end = 0;
+
+        while (end < trimmed.Length && !char.IsWhiteSpace(trimmed[end]))
+        {
+            end++;
+        }
+
+        return trimmed[end..].Trim().ToString();
+    }
+
+    /// <summary>The file a map statement names, past any options such as <c>-bm 0.5</c> before it.</summary>
+    private static string MapFile(string line)
+    {
+        var rest = Argument(line);
+
+        while (rest.StartsWith('-'))
+        {
+            var option = rest.Split((char[]?)null, 2)[0];
+
+            // -o, -s and -t take one to three numbers, -mm takes two and the others one value.
+            var (values, numeric) = option switch
+            {
+                "-o" or "-s" or "-t" => (3, true),
+                "-mm" => (2, true),
+                _ => (1, false),
+            };
+
+            rest = Argument(rest);
+
+            for (var i = 0; i < values && rest.Length > 0; i++)
+            {
+                if (numeric && !float.TryParse(
+                    rest.Split((char[]?)null, 2)[0], NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                {
+                    break;
+                }
+
+                rest = Argument(rest);
+            }
+        }
+
+        return rest;
     }
 
     private static Vector3 ParseVector3(string[] tokens) =>

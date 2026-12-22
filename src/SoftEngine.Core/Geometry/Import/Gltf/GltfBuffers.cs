@@ -59,7 +59,7 @@ internal sealed class GltfBuffers
 
             offset += 8;
 
-            if (length < 0 || offset + length > bytes.Length)
+            if (length < 0 || length > bytes.Length - offset)
             {
                 break;
             }

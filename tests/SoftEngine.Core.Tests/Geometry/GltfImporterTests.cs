@@ -259,9 +259,11 @@ public class GltfImporterTests
         var texCoords = Assert.Single(scene.Meshes).TexCoords;
 
         Assert.NotNull(texCoords);
-        Assert.Equal(new Vector2(0f, 0f), texCoords[0]);
+
+        // glTF's V runs down from the top of the image and the engine's runs up from the bottom.
+        Assert.Equal(new Vector2(0f, 1f), texCoords[0]);
         Assert.Equal(1f, texCoords[1].X, 4);
-        Assert.Equal(1f, texCoords[2].Y, 4);
+        Assert.Equal(0f, texCoords[2].Y, 4);
     }
 
     [Theory]
