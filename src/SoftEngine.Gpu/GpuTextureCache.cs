@@ -14,6 +14,11 @@ public sealed class GpuTextureCache : IDisposable
     private const int TextureMaxAnisotropy = 0x84FE;
     private const int MaxTextureMaxAnisotropy = 0x84FF;
 
+    // Creating a texture has to bind it, and binding replaces whatever the active unit holds. A
+    // texture first needed halfway through binding a material would so take the place of the map
+    // bound just before it. Creation happens here instead, on a unit no shader samples.
+    private const TextureUnit UploadUnit = TextureUnit.Texture15;
+
     private readonly GL _gl;
 
     // Keyed by the sampler state too: the shadow pass reads a cutout's albedo unfiltered, and the
@@ -40,6 +45,7 @@ public sealed class GpuTextureCache : IDisposable
                 return _white;
             }
 
+            _gl.ActiveTexture(UploadUnit);
             _white = _gl.GenTexture();
             _gl.BindTexture(TextureTarget.Texture2D, _white);
 
@@ -67,6 +73,7 @@ public sealed class GpuTextureCache : IDisposable
                 return _whiteCube;
             }
 
+            _gl.ActiveTexture(UploadUnit);
             _whiteCube = _gl.GenTexture();
             _gl.BindTexture(TextureTarget.TextureCubeMap, _whiteCube);
 
@@ -98,6 +105,8 @@ public sealed class GpuTextureCache : IDisposable
         {
             return existing;
         }
+
+        _gl.ActiveTexture(UploadUnit);
 
         var handle = _gl.GenTexture();
         _gl.BindTexture(TextureTarget.Texture2D, handle);
@@ -173,6 +182,8 @@ public sealed class GpuTextureCache : IDisposable
         {
             return existing;
         }
+
+        _gl.ActiveTexture(UploadUnit);
 
         var handle = _gl.GenTexture();
         _gl.BindTexture(TextureTarget.TextureCubeMap, handle);
