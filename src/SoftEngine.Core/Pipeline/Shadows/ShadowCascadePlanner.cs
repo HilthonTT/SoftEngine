@@ -230,8 +230,11 @@ public sealed class ShadowCascadePlanner
         return true;
     }
 
-    private void SelectCasters(int cascade, Vector3 center, float radius, Vector3 toLight)
+    private void SelectCasters(int cascade, Vector3 center, float halfExtent, Vector3 toLight)
     {
+        // The map is a square of this half extent, and its corners receive shadows too.
+        var radius = halfExtent * MathF.Sqrt(2f);
+
         var selected = _cascadeCasters[cascade];
         selected.Clear();
 

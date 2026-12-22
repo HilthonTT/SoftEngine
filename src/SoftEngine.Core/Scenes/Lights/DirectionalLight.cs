@@ -14,7 +14,7 @@ public sealed class DirectionalLight : ILight
         set
         {
             _direction = value;
-            _towardLight = Vector3.Normalize(-value);
+            _towardLight = value.LengthSquared() > 1e-12f ? Vector3.Normalize(-value) : Vector3.UnitY;
         }
     }
 

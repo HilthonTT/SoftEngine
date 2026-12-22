@@ -81,6 +81,41 @@ public class CascadedShadowTests
         }
     }
 
+    /// <summary>The map is a square, so a caster over one of its corners has to be drawn into it.</summary>
+    [Fact]
+    public void Plan_SelectsEveryCasterThatFallsInsideTheMap()
+    {
+        var world = new SimpleWorld { Lights = [new DirectionalLight { Direction = new Vector3(0.2f, -1f, 0.1f) }] };
+
+        for (var x = -60; x <= 60; x += 2)
+        {
+            for (var z = -100; z <= 20; z += 2)
+            {
+                world.Meshes.Add(new Cube { Position = new Vector3(x, 0f, z), Scale = new Vector3(0.01f) });
+            }
+        }
+
+        var planner = new ShadowCascadePlanner();
+
+        Assert.True(planner.Plan(world, world.Lights[0], Settings(3), View(new Vector3(0, 3f, 10f))));
+
+        for (var cascade = 0; cascade < planner.CascadeCount; cascade++)
+        {
+            var matrix = planner.SetupOf(cascade).LightViewProjection;
+            var selected = planner.CastersOf(cascade).ToHashSet();
+
+            for (var i = 0; i < world.Meshes.Count; i++)
+            {
+                var clip = Vector4.Transform(world.Meshes[i].WorldMatrix.Translation, matrix);
+
+                if (MathF.Abs(clip.X) < 0.98f && MathF.Abs(clip.Y) < 0.98f)
+                {
+                    Assert.True(selected.Contains(i), $"cascade {cascade} covers caster {i} but does not draw it");
+                }
+            }
+        }
+    }
+
     [Fact]
     public void Render_NearCascade_CoversLessGroundThanTheFarOne()
     {
