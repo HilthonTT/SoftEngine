@@ -267,4 +267,39 @@ public class ObjImporterTests : IDisposable
 
         Assert.Equal(["normal.png"], loaded);
     }
+
+    [Fact]
+    public void ImportObj_AFaceContinuedOnTheNextLine_KeepsAllItsCorners()
+    {
+        var path = WriteObj("""
+            v 0 0 0
+            v 1 0 0
+            v 1 1 0
+            v 0 1 1
+            f 1 2 \
+              3 4
+            """);
+
+        var mesh = Assert.Single(ObjImporter.Import(path));
+
+        Assert.Equal(2, mesh.Triangles.Length);
+        Assert.Equal(
+            [Vector3.Zero, Vector3.UnitX, new Vector3(1, 1, 0), new Vector3(0, 1, 1)],
+            mesh.Vertices);
+    }
+
+    [Fact]
+    public void ImportObj_TinyTrianglesWithoutNormals_StillGetTheirFaceNormal()
+    {
+        var path = WriteObj("""
+            v 0 0 0
+            v 0.0005 0 0
+            v 0 0.0005 0
+            f 1 2 3
+            """);
+
+        var mesh = Assert.Single(ObjImporter.Import(path));
+
+        Assert.All(mesh.NormVertices, normal => Assert.True(normal.Z > 0.999f, $"{normal}"));
+    }
 }

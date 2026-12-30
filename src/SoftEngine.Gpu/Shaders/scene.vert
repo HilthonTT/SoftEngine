@@ -31,11 +31,11 @@ void main()
 
     vWorld = world.xyz;
 
-    // The plain upper-left 3x3, not the inverse transpose — which is what
-    // Vector3.TransformNormal does on the CPU. Matching it matters more than being right
-    // about non-uniform scale, since a normal that differed between backends would show up
-    // as a lighting difference nobody could attribute to the scene.
-    vNormal = mat3(uModel) * aNormal;
+    // The inverse transpose, as the CPU's vertex pass uses, so that a normal stays perpendicular
+    // to its surface under a scale that differs per axis. Like there, a matrix with no inverse
+    // is used as it is.
+    mat3 model = mat3(uModel);
+    vNormal = (determinant(model) != 0.0 ? transpose(inverse(model)) : model) * aNormal;
 
     vTexCoord = aTexCoord;
     vTangent = vec4(mat3(uModel) * aTangent.xyz, aTangent.w);

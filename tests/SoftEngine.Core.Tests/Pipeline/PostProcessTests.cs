@@ -273,4 +273,19 @@ public class PostProcessTests
         Assert.Equal(1, stack.EnabledCount);
         Assert.True(stack.HasEffects);
     }
+
+    /// <summary>The last columns and rows of an image whose size is not a multiple of the downsample bloom too.</summary>
+    [Fact]
+    public void Bloom_SpreadsABrightPixelInTheLastPartialBlock()
+    {
+        var surface = Filled(10, 10, ColorRGB.Black);
+        surface.Screen[9 + 9 * 10] = ColorRGB.White.Color;
+
+        var stack = new PostProcessStack();
+        stack.Effects.Add(new BloomEffect { Enabled = true, Threshold = 0f, Intensity = 1f, Downsample = 4 });
+
+        stack.Apply(surface);
+
+        Assert.True(At(surface, 8, 8).R > 0);
+    }
 }

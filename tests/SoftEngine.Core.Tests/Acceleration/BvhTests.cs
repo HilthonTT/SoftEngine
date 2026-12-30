@@ -337,4 +337,34 @@ public class BvhTests
         mesh.Visible = false;
         Assert.NotEqual(before, SceneGeometry.Stamp(world));
     }
+
+    /// <summary>A pose can move the middle of a skinned mesh and leave its first and last vertex be.</summary>
+    [Fact]
+    public void Stamp_ChangesWhenAnInnerVertexMoves()
+    {
+        var mesh = new Mesh(
+            [Vector3.Zero, Vector3.UnitX, Vector3.UnitY],
+            [new Triangle(0, 1, 2)]);
+
+        var world = new SimpleWorld { Meshes = [mesh] };
+
+        var before = SceneGeometry.Stamp(world);
+
+        mesh.Vertices[1] = new Vector3(3f, 0f, 0f);
+
+        Assert.NotEqual(before, SceneGeometry.Stamp(world));
+    }
+
+    /// <summary>The geometry holds on to its meshes, so an equal mesh in one's place is still a change.</summary>
+    [Fact]
+    public void Stamp_ChangesWhenAMeshIsReplacedByAnEqualOne()
+    {
+        var world = new SimpleWorld { Meshes = [new Cube()] };
+
+        var before = SceneGeometry.Stamp(world);
+
+        world.Meshes[0] = new Cube();
+
+        Assert.NotEqual(before, SceneGeometry.Stamp(world));
+    }
 }

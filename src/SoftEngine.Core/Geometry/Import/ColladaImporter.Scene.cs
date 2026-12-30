@@ -51,7 +51,7 @@ public static partial class ColladaImporter
 
         public Dictionary<string, SceneNode> ByName { get; } = new(StringComparer.Ordinal);
 
-        public Dictionary<string, SceneNode> GeometryInstances { get; } = new(StringComparer.Ordinal);
+        public List<(string GeometryId, SceneNode Node)> GeometryInstances { get; } = [];
 
         public SceneNode? Resolve(string? reference, bool preferId)
         {
@@ -145,7 +145,7 @@ public static partial class ColladaImporter
         {
             if (instance.Attribute("url")?.Value?.TrimStart('#') is { } geometryId)
             {
-                index.GeometryInstances.TryAdd(geometryId, node);
+                index.GeometryInstances.Add((geometryId, node));
             }
         }
 
@@ -347,10 +347,25 @@ public static partial class ColladaImporter
                 continue;
             }
 
-            if (meshes[index] is Mesh mesh and not SkinnedMesh)
+            if (meshes[index] is not Mesh mesh || mesh is SkinnedMesh)
+            {
+                continue;
+            }
+
+            if (mesh.Parent is null)
             {
                 mesh.Parent = node;
+                continue;
             }
+
+            // A mesh hangs off one node, so each further instance is a mesh of its own over the
+            // same vertices, as the glTF importer does.
+            meshes.Add(new Mesh(mesh.Vertices, mesh.Triangles, mesh.NormVertices, [.. mesh.TriangleColors])
+            {
+                Parent = node,
+                Material = mesh.Material,
+                TexCoords = mesh.TexCoords,
+            });
         }
     }
 

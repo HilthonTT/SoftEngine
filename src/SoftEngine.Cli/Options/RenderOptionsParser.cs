@@ -170,7 +170,7 @@ internal static class RenderOptionsParser
 
                 case "--turntable":
 
-                    options.Turntable = Float(args, ref i, options, arg, 360f);
+                    options.Turntable = Degrees(args, ref i, options, arg, options.Turntable);
                     break;
 
                 case "--shutter":

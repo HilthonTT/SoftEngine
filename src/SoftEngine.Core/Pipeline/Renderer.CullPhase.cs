@@ -41,6 +41,7 @@ public sealed partial class Renderer
 
         public Matrix4x4 ModelView;
         public Matrix4x4 World;
+        public Matrix4x4 Normal;
 
         public int FirstTriangleBand;
         public int TriangleBandCount;
@@ -195,6 +196,10 @@ public sealed partial class Renderer
 
                 ModelView = modelViewMatrix,
                 World = worldMatrix,
+
+                // The inverse transpose: under a scale that differs per axis the world matrix itself
+                // would tilt normals off the surface they belong to.
+                Normal = Matrix4x4.Invert(worldMatrix, out var inverse) ? Matrix4x4.Transpose(inverse) : worldMatrix,
                 FirstTriangleBand = _triangleBandCount,
                 TriangleBandCount = BandCount(triangleCount, CullTriangleBandSize),
             };
@@ -236,6 +241,7 @@ public sealed partial class Renderer
 
         var modelView = job.ModelView;
         var world = job.World;
+        var normalMatrix = job.Normal;
         var hasNormals = job.HasNormals;
 
         for (var v = work.From; v < work.To; v++)
@@ -248,7 +254,7 @@ public sealed partial class Renderer
                 View = view,
                 Proj = Vector4.Transform(view, projection),
                 World = Vector3.Transform(model, world),
-                Norm = hasNormals ? Vector3.TransformNormal(normals[v], world) : Vector3.Zero,
+                Norm = hasNormals ? Vector3.TransformNormal(normals[v], normalMatrix) : Vector3.Zero,
             };
         }
     }

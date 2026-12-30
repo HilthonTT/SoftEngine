@@ -27,8 +27,9 @@ public sealed class BloomEffect : IPostEffect
     {
         var downsample = System.Math.Clamp(Downsample, 1, 16);
 
-        var width = System.Math.Max(1, target.Width / downsample);
-        var height = System.Math.Max(1, target.Height / downsample);
+        // Rounded up, so the last columns and rows of a size that does not divide have a block too.
+        var width = System.Math.Max(1, (target.Width + downsample - 1) / downsample);
+        var height = System.Math.Max(1, (target.Height + downsample - 1) / downsample);
 
         EnsureBuffers(width, height);
         EnsureKernel(System.Math.Clamp(Radius, 1, 32));

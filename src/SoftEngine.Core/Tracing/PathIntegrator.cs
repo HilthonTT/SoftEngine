@@ -164,7 +164,10 @@ internal sealed class PathIntegrator
 
         distance = hit.Distance;
 
-        backface = Vector3.Dot(Vector3.Cross(b - a, c - a), ray.Direction) > 0f;
+        // A world matrix that mirrors reverses the winding without turning the mesh inside out.
+        var mirrored = _geometry.Mesh(hit.Triangle).WorldMatrix.GetDeterminant() < 0f;
+
+        backface = Vector3.Dot(Vector3.Cross(b - a, c - a), ray.Direction) > 0f != mirrored;
 
         return true;
     }
@@ -244,22 +247,17 @@ internal sealed class PathIntegrator
     {
         var transmission = surface.Transmission;
 
+        // Each side is taken as often as its share of the light, which already weighs it: dividing
+        // by that probability as well would count both sides in full.
         if (transmission > 0f && sampler.Next() < transmission)
         {
-            return Transmit(ref sampler, surface, view, normal, nDotV, transmission, out direction, out weight);
+            return Transmit(ref sampler, surface, view, normal, nDotV, out direction, out weight);
         }
 
-        if (!ScatterOpaque(ref sampler, surface, view, normal, nDotV, alpha, f0, diffuseColor, out direction, out weight))
-        {
-            return false;
-        }
+        // The diffuse colour carries the opaque share, which the choice above has now made good.
+        var opaqueDiffuse = transmission > 0f ? (1f / (1f - transmission)) * diffuseColor : diffuseColor;
 
-        if (transmission > 0f)
-        {
-            weight = (1f / (1f - transmission)) * weight;
-        }
-
-        return true;
+        return ScatterOpaque(ref sampler, surface, view, normal, nDotV, alpha, f0, opaqueDiffuse, out direction, out weight);
     }
 
     private static bool Transmit(
@@ -268,7 +266,6 @@ internal sealed class PathIntegrator
         Vector3 view,
         Vector3 normal,
         float nDotV,
-        float transmission,
         out Vector3 direction,
         out LinearColor weight)
     {
@@ -279,18 +276,16 @@ internal sealed class PathIntegrator
         var f0 = Refraction.SchlickF0(surface.IndexOfRefraction);
         var reflectance = f0 + (1f - f0) * MathF.Pow(1f - nDotV, 5f);
 
-        var scale = 1f / transmission;
-
         var refracted = Refraction.Refract(-view, normal, eta, out direction);
 
         if (!refracted || sampler.Next() < reflectance)
         {
             direction = Vector3.Reflect(-view, normal);
-            weight = scale * LinearColor.White;
+            weight = LinearColor.White;
             return true;
         }
 
-        weight = scale * surface.Albedo;
+        weight = surface.Albedo;
         return true;
     }
 

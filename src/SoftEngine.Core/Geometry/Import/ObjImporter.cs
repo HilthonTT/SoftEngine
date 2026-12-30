@@ -32,7 +32,16 @@ public static class ObjImporter
 
         for (var lineIndex = 0; lineIndex < lines.Length; lineIndex++)
         {
-            var tokens = lines[lineIndex].Split(
+            var line = lines[lineIndex];
+
+            // A trailing backslash continues the statement on the next line. Left in place it reads
+            // as a corner of its own, at the origin, and the corners on the next line are lost.
+            while (line.EndsWith('\\') && !line.StartsWith('#') && lineIndex + 1 < lines.Length)
+            {
+                line = $"{line[..^1]} {lines[++lineIndex]}";
+            }
+
+            var tokens = line.Split(
                 (char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
             if (tokens.Length == 0 || tokens[0].StartsWith('#'))
@@ -60,13 +69,12 @@ public static class ObjImporter
                     break;
 
                 case "usemtl":
-                    currentGroup = GetOrAddGroup(groups, Argument(lines[lineIndex]));
+                    currentGroup = GetOrAddGroup(groups, Argument(line));
                     break;
 
                 case "mtllib":
 
-                    var rawLine = lines[lineIndex];
-                    var libraryPath = rawLine[(rawLine.IndexOf("mtllib", StringComparison.Ordinal) + "mtllib".Length)..].Trim();
+                    var libraryPath = line[(line.IndexOf("mtllib", StringComparison.Ordinal) + "mtllib".Length)..].Trim();
                     LoadMaterialLibrary(Path.Combine(baseDirectory, libraryPath), materials);
                     break;
             }
@@ -482,7 +490,9 @@ public static class ObjImporter
 
             for (var i = 0; i < normals.Length; i++)
             {
-                normals[i] = normals[i].LengthSquared() > 1e-12f
+                // The length is twice the area of the faces, so the limit has to be far below that of
+                // any real triangle: millimetre faces of a model in metres are already 1e-12 squared.
+                normals[i] = normals[i].LengthSquared() > 1e-30f
                     ? Vector3.Normalize(normals[i])
                     : Vector3.UnitY;
             }

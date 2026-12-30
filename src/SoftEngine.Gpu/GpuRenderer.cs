@@ -159,6 +159,10 @@ public sealed class GpuRenderer : IRenderer, IDisposable
 
         surface.SetReflectanceRecording(false);
 
+        // A surface the software renderer last used still holds that frame's ambient light, which
+        // SSAO would take out of this one.
+        surface.SetAmbientRecording(false);
+
         if (projection.IsOrthographic)
         {
             surface.SetLinearDepthRange();

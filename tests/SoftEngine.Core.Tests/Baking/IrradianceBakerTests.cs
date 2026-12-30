@@ -240,4 +240,23 @@ public class IrradianceBakerTests
 
         Assert.True(measured.R > 8f * measured.G, $"and to see it red, got {measured.R} against {measured.G}");
     }
+
+    /// <summary>Mirroring a mesh reverses its winding, which is not the same as turning it inside out.</summary>
+    [Fact]
+    public void Bake_FindsTheSameProbesBuriedInAMirroredMesh()
+    {
+        static int ValidProbes(float scaleX)
+        {
+            var box = new Box(4f, 4f, 4f) { Scale = new Vector3(scaleX, 1f, 1f) };
+
+            return IrradianceBaker.Bake(
+                Lit(box),
+                environment: null,
+                skyIntensity: 0f,
+                new BakeSettings { Resolution = 4, Rays = 8 }).ValidCount;
+        }
+
+        Assert.Equal(56, ValidProbes(1f));
+        Assert.Equal(56, ValidProbes(-1f));
+    }
 }

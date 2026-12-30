@@ -1,11 +1,15 @@
 using SoftEngine.Core.Buffers;
+using SoftEngine.Core.Diagnostics;
+using SoftEngine.Core.Geometry;
 using SoftEngine.Core.Geometry.Primitives;
 using SoftEngine.Core.Pipeline;
 using SoftEngine.Core.Rasterization.Painters;
 using SoftEngine.Core.Scenes;
 using SoftEngine.Core.Scenes.Cameras;
 using SoftEngine.Core.Scenes.Graph;
+using SoftEngine.Core.Scenes.Lights;
 using SoftEngine.Core.Scenes.Projections;
+using SoftEngine.Core.Shading;
 using System.Numerics;
 
 namespace SoftEngine.Core.Tests.Pipeline;
@@ -240,5 +244,41 @@ public class RendererTests
 
         Assert.Equal(reference.Stats.DrawnPixelCount, renderer.Stats.DrawnPixelCount);
         Assert.True(renderer.Stats.BehindZPixelCount < reference.Stats.BehindZPixelCount);
+    }
+
+    /// <summary>Squashing a slope flat turns its normal upright, so an overhead light must brighten it.</summary>
+    [Fact]
+    public void Render_NonUniformScale_KeepsTheNormalPerpendicularToTheSurface()
+    {
+        static LinearColor Lit(Vector3 scale)
+        {
+            // A 45 degree slope facing up and towards +Z.
+            var normal = Vector3.Normalize(new Vector3(0f, 1f, 1f));
+            var slope = new Mesh(
+                [new Vector3(-2, 2, -2), new Vector3(-2, -2, 2), new Vector3(2, -2, 2), new Vector3(2, 2, -2)],
+                [new Triangle(0, 1, 2), new Triangle(0, 2, 3)],
+                [normal, normal, normal, normal],
+                [ColorRGB.White, ColorRGB.White])
+            { Scale = scale };
+
+            var (renderer, scene) = MakeCubeScene(new Vector3(0f, 5f, 5f));
+            scene.HighDynamicRange = true;
+            scene.GammaCorrect = true;
+            scene.World = new SimpleWorld
+            {
+                Meshes = [slope],
+                Lights = [new DirectionalLight { Direction = -Vector3.UnitY }],
+            };
+
+            renderer.Render(scene, new GouraudPainter(ambient: 0f));
+
+            var i = (64 + 64 * 128) * 3;
+            return new LinearColor(scene.Surface.HdrColor[i], 0f, 0f);
+        }
+
+        Assert.Equal(MathF.Cos(MathF.PI / 4f), Lit(Vector3.One).R, 2);
+
+        // Rise over run becomes 0.1, so the angle between normal and light is atan(0.1).
+        Assert.Equal(MathF.Cos(MathF.Atan(0.1f)), Lit(new Vector3(1f, 0.1f, 1f)).R, 2);
     }
 }

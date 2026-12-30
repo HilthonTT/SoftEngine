@@ -1,6 +1,8 @@
 using SoftEngine.Core.Geometry;
 using SoftEngine.Core.Scenes;
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace SoftEngine.Core.Acceleration;
 
@@ -211,6 +213,9 @@ public sealed class SceneGeometry
 
         foreach (var mesh in world.Meshes)
         {
+            // The geometry keeps the mesh and reads its material as it traces, so an equal mesh in
+            // its place is still a change.
+            stamp.Add(RuntimeHelpers.GetHashCode(mesh));
             stamp.Add(mesh.Visible);
             stamp.Add(mesh.Opacity);
             stamp.Add(mesh.WorldMatrix);
@@ -219,15 +224,12 @@ public sealed class SceneGeometry
             var vertices = mesh.Vertices;
             stamp.Add(vertices.Length);
 
-            // Editing replaces a mesh's arrays, often without moving its first or last vertex.
-            stamp.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(vertices));
-            stamp.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(mesh.TriangleColors));
+            // Editing replaces a mesh's arrays, sometimes for new normals or colours alone.
+            stamp.Add(RuntimeHelpers.GetHashCode(vertices));
+            stamp.Add(RuntimeHelpers.GetHashCode(mesh.TriangleColors));
 
-            if (vertices.Length > 0)
-            {
-                stamp.Add(vertices[0]);
-                stamp.Add(vertices[^1]);
-            }
+            // All of them: a pose can move any part of a skinned mesh and leave the rest where it was.
+            stamp.AddBytes(MemoryMarshal.AsBytes(vertices.AsSpan()));
         }
 
         return stamp.ToHashCode();

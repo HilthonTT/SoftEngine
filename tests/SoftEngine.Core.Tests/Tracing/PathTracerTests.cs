@@ -397,4 +397,25 @@ public class PathTracerTests
         Assert.True(MathF.Abs(traced.R - rasterized.R) < 0.1f * rasterized.R,
             $"traced {traced.R} vs rasterized {rasterized.R}");
     }
+
+    /// <summary>Under a white sky nothing can look brighter than the sky, however much of it a surface lets through.</summary>
+    [Theory]
+    [InlineData(0.1f)]
+    [InlineData(0.5f)]
+    [InlineData(1f)]
+    public void ATransmissiveSurface_DoesNotGiveOutMoreLightThanReachesIt(float transmission)
+    {
+        var pane = Floor(50f, ColorRGB.White);
+        pane.Material.Transmission = transmission;
+
+        var world = new SimpleWorld { Meshes = [pane] };
+        world.Lights.Add(new DirectionalLight { Direction = -Vector3.UnitY, Intensity = 0f });
+
+        var scene = LookingDown(world);
+        scene.Environment = SkyBox.Uniform(ColorRGB.White);
+
+        Tracer(samples: 64, bounces: 3).Render(scene, null);
+
+        Assert.InRange(Mean(scene.Surface).G, 0.85f, 1.03f);
+    }
 }

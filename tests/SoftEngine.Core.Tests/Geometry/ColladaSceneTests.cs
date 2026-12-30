@@ -477,4 +477,40 @@ public class ColladaSceneTests
 
         Assert.Empty(Assert.Single(scene.Meshes).Triangles);
     }
+
+    [Fact]
+    public void ImportScene_AGeometryInstancedTwice_AppearsAtBothNodes()
+    {
+        var document = XDocument.Parse("""
+            <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+              <library_geometries>
+                <geometry id="Wheel">
+                  <mesh>
+                    <source id="P">
+                      <float_array id="PA" count="9">0 0 0  1 0 0  0 1 0</float_array>
+                      <technique_common><accessor source="#PA" count="3" stride="3"/></technique_common>
+                    </source>
+                    <vertices id="V"><input semantic="POSITION" source="#P"/></vertices>
+                    <triangles count="1">
+                      <input semantic="VERTEX" source="#V" offset="0"/>
+                      <p>0 1 2</p>
+                    </triangles>
+                  </mesh>
+                </geometry>
+              </library_geometries>
+              <library_visual_scenes>
+                <visual_scene id="Scene">
+                  <node id="Left"><translate>-5 0 0</translate><instance_geometry url="#Wheel"/></node>
+                  <node id="Right"><translate>5 0 0</translate><instance_geometry url="#Wheel"/></node>
+                </visual_scene>
+              </library_visual_scenes>
+            </COLLADA>
+            """);
+
+        var scene = ColladaImporter.ImportScene(document);
+
+        Assert.Equal(
+            [-5f, 5f],
+            scene.Meshes.Select(mesh => mesh.WorldMatrix.Translation.X).Order());
+    }
 }
