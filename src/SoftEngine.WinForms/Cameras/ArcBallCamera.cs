@@ -1,24 +1,29 @@
-using SoftEngine.Core.Math;
 using SoftEngine.Core.Scenes.Cameras;
 using SoftEngine.WinForms.Utilities;
 using System.Numerics;
 
 namespace SoftEngine.WinForms.Cameras;
 
+/// <summary>A camera turned about a point by the mouse, as on a turntable.</summary>
+/// <remarks>
+/// Across turns the scene about the world's vertical and down tips it toward the viewer, by the same
+/// angle wherever in the window the drag is. A trackball, which turns by where on an imagined sphere
+/// the cursor sits, picks up a lean with every circle of the mouse and offers no way to lose it.
+/// </remarks>
 public sealed class ArcBallCamera : ICamera
 {
     private enum Gesture { None, Orbit, Pan, Dolly }
 
-    private const float Radius = 0.9f;
+    private const float RadiansPerPixel = 0.4f * MathF.PI / 180f;
 
     private const float DollyPerPixel = 0.005f;
 
-    private const float MinDistance = 0.001f;
+    /// <summary>How far the mouse may stray during a click before it is a drag.</summary>
+    public const int DragThreshold = 3;
 
-    private Point _dragOrigin;
-    private Vector3 _dragPosition;
-    private Quaternion _dragRotation;
-    private float _dragPivotDepth;
+    private Point _pressedAt;
+    private Point _last;
+    private bool _dragging;
 
     private MouseButtons _buttons;
 
@@ -83,16 +88,22 @@ public sealed class ArcBallCamera : ICamera
         }
     }
 
+    /// <summary>The camera moved under the mouse; what shows its distance or direction is out of date.</summary>
+    public event EventHandler? Moved;
+
+    /// <summary>How far the point turned about is from the eye.</summary>
+    public float Distance => MathF.Max(CameraMotion.MinCameraDistance, MathF.Abs(_pivotDepth));
+
     private void Control_MouseDown(object? sender, MouseEventArgs e)
     {
         _buttons |= e.Button;
-        Anchor(e.Location);
+        Rest(e.Location);
     }
 
     private void Control_MouseUp(object? sender, MouseEventArgs e)
     {
         _buttons &= ~e.Button;
-        Anchor(e.Location);
+        Rest(e.Location);
     }
 
     private void Control_MouseCaptureChanged(object? sender, EventArgs e)
@@ -103,140 +114,198 @@ public sealed class ArcBallCamera : ICamera
         }
 
         _buttons &= Control.MouseButtons;
-        Anchor(_control.PointToClient(Cursor.Position));
+        Rest(_control.PointToClient(Cursor.Position));
     }
 
-    private void Anchor(Point location)
+    private void Rest(Point location)
     {
-        _dragOrigin = location;
-        _dragPosition = _position;
-        _dragRotation = Rotation;
-        _dragPivotDepth = _pivotDepth;
+        _pressedAt = location;
+        _last = location;
 
-        _control.Cursor = CurrentGesture switch
+        // Letting go of one of two buttons carries on with the other, not with a fresh click.
+        _dragging &= _buttons != MouseButtons.None;
+
+        if (!_dragging)
         {
-            Gesture.Orbit => Cursors.NoMove2D,
-            Gesture.Pan => Cursors.SizeAll,
-            Gesture.Dolly => Cursors.SizeNS,
-            _ => Cursors.Default,
-        };
-    }
-
-    private Gesture CurrentGesture
-    {
-        get
-        {
-            var left = _buttons.HasFlag(MouseButtons.Left);
-            var right = _buttons.HasFlag(MouseButtons.Right);
-            var middle = _buttons.HasFlag(MouseButtons.Middle);
-
-            return (left, right, middle) switch
-            {
-                (true, true, _) => Gesture.Dolly,
-                (_, _, true) => Gesture.Pan,
-                (false, true, _) => Gesture.Pan,
-                (true, false, _) => Gesture.Orbit,
-                _ => Gesture.None,
-            };
+            _control.Cursor = Cursors.Default;
         }
+    }
+
+    private static Gesture GestureFor(MouseButtons buttons, Keys modifiers)
+    {
+        var left = buttons.HasFlag(MouseButtons.Left);
+        var right = buttons.HasFlag(MouseButtons.Right);
+
+        if (left && right)
+        {
+            return Gesture.Dolly;
+        }
+
+        if (left || buttons.HasFlag(MouseButtons.Middle))
+        {
+            return modifiers.HasFlag(Keys.Shift) ? Gesture.Pan
+                : modifiers.HasFlag(Keys.Control) ? Gesture.Dolly
+                : Gesture.Orbit;
+        }
+
+        return right ? Gesture.Pan : Gesture.None;
     }
 
     public bool GesturesSuspended { get; set; }
 
     private void Control_MouseMove(object? sender, MouseEventArgs e)
     {
-        if (GesturesSuspended)
+        var gesture = GestureFor(_buttons, Control.ModifierKeys);
+
+        if (GesturesSuspended || gesture == Gesture.None)
         {
-            Anchor(e.Location);
+            Rest(e.Location);
             return;
         }
 
-        var gesture = CurrentGesture;
+        if (!_dragging)
+        {
+            if (Math.Abs(e.X - _pressedAt.X) <= DragThreshold && Math.Abs(e.Y - _pressedAt.Y) <= DragThreshold)
+            {
+                return;
+            }
+
+            // From here, not from the press: the view would jump by the slack otherwise.
+            _dragging = true;
+            _last = e.Location;
+        }
+
+        // Step by step rather than from where the drag began, so that changing gesture part way,
+        // or pushing on past the pole and coming back, picks up from what is on screen.
+        var (x, y) = (e.X - _last.X, e.Y - _last.Y);
+        _last = e.Location;
 
         switch (gesture)
         {
             case Gesture.Orbit:
-                Orbit(e.Location);
+                _control.Cursor = Cursors.NoMove2D;
+                Orbit(x, y);
                 break;
 
             case Gesture.Pan:
-                Pan(e.Location);
-                break;
-
-            case Gesture.Dolly:
-                Dolly(e.Location);
+                _control.Cursor = Cursors.SizeAll;
+                Pan(x, y);
                 break;
 
             default:
-                return;
+                _control.Cursor = Cursors.SizeNS;
+                DollyTo(Distance * MathF.Exp(y * DollyPerPixel));
+                break;
         }
 
+        Moved?.Invoke(this, EventArgs.Empty);
         _control.Invalidate();
     }
 
-    private void Orbit(Point location)
+    /// <summary>Turns the scene with a drag of so many pixels: across about the world's vertical, down about the screen's horizontal.</summary>
+    public void Orbit(float x, float y)
     {
-        var from = MapToSphere(_control.NormalizeAroundCenter(_dragOrigin));
-        var to = MapToSphere(_control.NormalizeAroundCenter(location));
+        var up = Vector3.Transform(Vector3.UnitY, Rotation);
+        var pitch = y * RadiansPerPixel;
 
-        TurnTo(RotationBetween(from, to) * _dragRotation, _dragPosition, _dragRotation);
+        // A hair of tolerance, or looking straight down could count as upside down.
+        var upright = up.Y >= -1e-4f;
+
+        // Stop at straight down and straight up. Past them the scene hangs upside down and the
+        // mouse appears to work backwards. A view the keys have leaned over is left free.
+        if (upright && MathF.Abs(up.X) < 1e-3f)
+        {
+            var elevation = MathF.Atan2(up.Z, MathF.Max(up.Y, 0f));
+            pitch = Math.Clamp(elevation + pitch, -MathF.PI / 2f, MathF.PI / 2f) - elevation;
+        }
+
+        // Upside down, the near side runs the other way about the vertical; follow the cursor still.
+        var yaw = (upright ? x : -x) * RadiansPerPixel;
+
+        TurnTo(
+            Quaternion.CreateFromAxisAngle(Vector3.UnitX, pitch) *
+            Rotation *
+            Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
     }
 
-    private void TurnTo(Quaternion rotation, Vector3 fromPosition, Quaternion fromRotation)
+    private void TurnTo(Quaternion rotation)
     {
         rotation = Quaternion.Normalize(rotation);
 
-        var pivotView = new Vector3(0, 0, _pivotDepth);
-        var pivotWorld = Vector3.Transform(pivotView - fromPosition, Quaternion.Inverse(fromRotation));
+        var pivot = Pivot;
 
         Rotation = rotation;
 
-        _position = pivotView - Vector3.Transform(pivotWorld, rotation);
+        _position = new Vector3(0, 0, _pivotDepth) - Vector3.Transform(pivot, rotation);
     }
 
-    private void Pan(Point location)
+    /// <summary>Slides the view so that what is at the pivot's depth stays under the cursor.</summary>
+    public void Pan(float x, float y)
     {
-        var scale = WorldUnitsPerPixel(_dragPivotDepth);
+        var scale = WorldUnitsPerPixel;
 
-        var deltaX = (location.X - _dragOrigin.X) * scale;
-        var deltaY = (location.Y - _dragOrigin.Y) * scale;
-
-        _position = _dragPosition + new Vector3(deltaX, -deltaY, 0);
+        _position += new Vector3(x * scale, -y * scale, 0f);
     }
 
-    private void Dolly(Point location)
+    /// <summary>
+    /// Moves to a distance from the pivot, keeping a point of the window where it is: the wheel
+    /// goes toward what is under the cursor. Without one, straight in.
+    /// </summary>
+    public void DollyTo(float distance, Point? toward = null)
     {
-        var pixels = _dragOrigin.Y - location.Y;
-        var sign = _dragPosition.Z > 0f ? 1f : -1f;
+        var before = Distance;
+        distance = MathF.Max(CameraMotion.MinCameraDistance, distance);
 
-        var distance = MathF.Max(MinDistance, MathF.Abs(_dragPosition.Z));
-        var scaled = MathF.Max(MinDistance, distance * MathF.Exp(-pixels * DollyPerPixel));
+        if (toward is { } at)
+        {
+            var slide = WorldUnitsPerPixel * ((distance / before) - 1f);
+            var size = _control.ClientSize;
 
-        var depth = sign * scaled;
+            _position += new Vector3((at.X - (size.Width / 2f)) * slide, ((size.Height / 2f) - at.Y) * slide, 0f);
+        }
 
-        _position = new Vector3(_dragPosition.X, _dragPosition.Y, depth);
-        _pivotDepth = sign * MathF.Max(MinDistance, MathF.Abs(_dragPivotDepth + depth - _dragPosition.Z));
+        var depth = MathF.CopySign(distance, _pivotDepth);
+
+        _position.Z += depth - _pivotDepth;
+        _pivotDepth = depth;
     }
 
-    private float WorldUnitsPerPixel(float depth)
+    /// <summary>Flies: sideways and up take the pivot along, forward closes on it and stops short.</summary>
+    public void Fly(Vector3 step)
     {
-        var height = MathF.Max(1f, _control.ClientSize.Height);
-        var distance = MathF.Max(MinDistance, MathF.Abs(depth));
+        _position += step with { Z = 0f };
 
-        return 2f * distance * MathF.Tan(FieldOfView * 0.5f) / height;
+        DollyTo(MathF.Abs(CameraMotion.ClampToPivot(new Vector3(0f, 0f, _pivotDepth + step.Z), new Vector3(0f, 0f, _pivotDepth)).Z));
     }
+
+    /// <summary>Centres the view on a sphere and backs off until it fits, looking the same way.</summary>
+    public void Frame(Vector3 center, float radius)
+    {
+        var size = _control.ClientSize;
+        var aspect = Math.Min(1f, size.Width / MathF.Max(1f, size.Height));
+        var half = MathF.Atan(MathF.Tan(FieldOfView * 0.5f) * aspect);
+
+        // A pivot at the origin leaves the sign at zero; every world here is framed from negative Z.
+        var side = _pivotDepth > 0f ? 1f : -1f;
+
+        _pivotDepth = side * MathF.Max(CameraMotion.MinCameraDistance, radius / MathF.Sin(half) * 1.1f);
+        _position = new Vector3(0f, 0f, _pivotDepth) - Vector3.Transform(center, Rotation);
+    }
+
+    private float WorldUnitsPerPixel =>
+        2f * Distance * MathF.Tan(FieldOfView * 0.5f) / MathF.Max(1f, _control.ClientSize.Height);
 
     #region Keyed turns
 
-    public void LookAlong(AxisView view) => TurnTo(RotationFor(view), Position, Rotation);
+    public void LookAlong(AxisView view) => TurnTo(RotationFor(view));
 
     public void FlipView() => RotateInView(Vector3.UnitY, MathF.PI);
 
     public void RotateAroundWorldAxis(Vector3 axis, float radians) =>
-        TurnTo(Rotation * Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), radians), Position, Rotation);
+        TurnTo(Rotation * Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), radians));
 
     public void RotateInView(Vector3 axis, float radians) =>
-        TurnTo(Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), radians) * Rotation, Position, Rotation);
+        TurnTo(Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), radians) * Rotation);
 
     public AxisView? CurrentAxisView
     {
@@ -266,35 +335,4 @@ public sealed class ArcBallCamera : ICamera
     };
 
     #endregion
-
-    public static Vector3 MapToSphere(Vector2 v)
-    {
-        var P = new Vector3(v.X, -v.Y, 0);
-
-        var XY_squared = P.LengthSquared();
-        var radius_squared = Radius * Radius;
-
-        if (XY_squared <= .5f * radius_squared)
-        {
-            P.Z = (float)Math.Sqrt(radius_squared - XY_squared);
-        }
-        else
-        {
-            P.Z = 0.5f * radius_squared / P.Length();
-        }
-
-        return Vector3.Normalize(P);
-    }
-
-    public static Quaternion RotationBetween(Vector3 startV, Vector3 currentV)
-    {
-        var cross = Vector3.Cross(startV, currentV);
-
-        if (cross.Length() <= MathConstants.Epsilon)
-        {
-            return Quaternion.Identity;
-        }
-
-        return Quaternion.Normalize(new Quaternion(cross, 1f + Vector3.Dot(startV, currentV)));
-    }
 }

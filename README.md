@@ -103,7 +103,8 @@ on the way out), **Debugging** opens the graphics debugger's panels around the v
 
 | Control | Action |
 | --- | --- |
-| **Left-drag / right-drag / wheel** | Orbit, pan (left+right dollies), move in and out |
+| **Middle- or left-drag** | Orbit; with **Shift** pan (or right-drag), with **Ctrl** move in and out |
+| **Wheel / Numpad .** | Move toward the cursor / centre on the picked mesh |
 | **W A S D / Q E** | Fly; **Shift** faster, **Ctrl** finer. The step scales with camera distance |
 | **Numpad 1/3/7/9, 4/6/8/2** | Axis views and 15° turns, as close to Blender's as a Y-up world allows |
 | **Left-click** | Probe the pixel *and* pick what is under it (**Esc** clears, **Tab** cycles) |

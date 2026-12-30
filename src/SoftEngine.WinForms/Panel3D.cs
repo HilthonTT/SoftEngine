@@ -31,7 +31,6 @@ public partial class Panel3D : UserControl
 
     private const float AnimationInterval = 16f;
 
-    private const int WheelNotch = 120;
 
 
     private readonly StringBuilder StatDisplay;
@@ -56,7 +55,6 @@ public partial class Panel3D : UserControl
 
     private Bitmap? bmp;
     private float _referenceDistance = 1f;
-    private int _wheelDelta;
     private Point? _selectedPixel;
     private Point _mouseDownAt;
     private bool _mouseDragged;
@@ -303,7 +301,9 @@ public partial class Panel3D : UserControl
     public float Zoom => _referenceDistance / MathF.Max(0.0001f, CameraDistance);
 
     private float CameraDistance =>
-        Scene?.Camera is { } camera ? MathF.Max(CameraMotion.MinCameraDistance, MathF.Abs(camera.Position.Z)) : 1f;
+        ArcBall is { } orbiting ? orbiting.Distance
+        : Scene?.Camera is { } camera ? MathF.Max(CameraMotion.MinCameraDistance, MathF.Abs(camera.Position.Z))
+        : 1f;
 
     public void ZoomIn() => Dolly(1f);
 
@@ -321,7 +321,7 @@ public partial class Panel3D : UserControl
         Invalidate();
     }
 
-    private void Dolly(float notches)
+    private void Dolly(float notches, Point? toward = null)
     {
         if (Scene?.Camera is not { } camera)
         {
@@ -329,9 +329,17 @@ public partial class Panel3D : UserControl
         }
 
         var distance = CameraMotion.DollyDistance(CameraDistance, notches);
-        var position = camera.Position;
 
-        camera.Position = CameraMotion.ClampToPivot(new Vector3(position.X, position.Y, MathF.CopySign(distance, position.Z)), position);
+        if (ArcBall is { } orbiting)
+        {
+            orbiting.DollyTo(distance, toward);
+        }
+        else
+        {
+            var position = camera.Position;
+            camera.Position = CameraMotion.ClampToPivot(position with { Z = MathF.CopySign(distance, position.Z) }, position);
+        }
+
         ZoomChanged?.Invoke(this, EventArgs.Empty);
         Invalidate();
     }

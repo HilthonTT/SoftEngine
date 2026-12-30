@@ -160,10 +160,13 @@ public sealed partial class MainScreen : Form
         chkShowSkeleton.CheckedChanged += (s, e) => { panel3D1.RendererSettings.ShowSkeleton = chkShowSkeleton.Checked; panel3D1.Invalidate(); };
         chkAnimate.CheckedChanged += (s, e) => { panel3D1.Animate = chkAnimate.Checked; panel3D1.Invalidate(); };
 
+        var camera = new ArcBallCamera(panel3D1) { Position = new Vector3(0, 0, -60), FieldOfView = FieldOfView };
+        camera.Moved += (s, e) => UpdateStatus();
+
         panel3D1.Scene = new Scene()
         {
             Projection = new PerspectiveProjection(FieldOfView, .01f, 500f),
-            Camera = new ArcBallCamera(panel3D1) { Position = new Vector3(0, 0, -60), FieldOfView = FieldOfView },
+            Camera = camera,
             GammaCorrect = true,
             HighDynamicRange = true,
         };

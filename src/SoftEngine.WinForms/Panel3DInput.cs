@@ -17,7 +17,7 @@ public partial class Panel3D
         Keys.X or Keys.Y or Keys.Z or Keys.G or Keys.R or Keys.Delete => true,
         Keys.NumPad0 or Keys.NumPad1 or Keys.NumPad2 or Keys.NumPad3 or Keys.NumPad4 => true,
         Keys.NumPad5 or Keys.NumPad6 or Keys.NumPad7 or Keys.NumPad8 or Keys.NumPad9 => true,
-        Keys.Home => true,
+        Keys.Home or Keys.Decimal => true,
         _ => base.IsInputKey(keyData),
     };
 
@@ -302,7 +302,8 @@ public partial class Panel3D
     {
         base.OnMouseMove(e);
 
-        if (Math.Abs(e.X - _mouseDownAt.X) > 3 || Math.Abs(e.Y - _mouseDownAt.Y) > 3)
+        if (Math.Abs(e.X - _mouseDownAt.X) > ArcBallCamera.DragThreshold ||
+            Math.Abs(e.Y - _mouseDownAt.Y) > ArcBallCamera.DragThreshold)
         {
             _mouseDragged = true;
         }
@@ -383,21 +384,9 @@ public partial class Panel3D
             handled.Handled = true;
         }
 
-        _wheelDelta += e.Delta;
-
-        var notch = SpeedModifier();
-
-        while (_wheelDelta >= WheelNotch)
-        {
-            _wheelDelta -= WheelNotch;
-            Dolly(notch);
-        }
-
-        while (_wheelDelta <= -WheelNotch)
-        {
-            _wheelDelta += WheelNotch;
-            Dolly(-notch);
-        }
+        // In fractions of a notch as they come: a touchpad or a free wheel sends many small ones,
+        // and saving them up to a whole one makes it stick and then jump.
+        Dolly(e.Delta / (float)SystemInformation.MouseWheelScrollDelta * SpeedModifier(), e.Location);
     }
 
     private static float SpeedModifier() =>
@@ -419,9 +408,18 @@ public partial class Panel3D
 
         var speed = CameraMotion.FlySpeed(CameraDistance, SpeedModifier());
 
-        var position = camera.Position;
+        var step = Vector3.Normalize(direction) * speed;
 
-        camera.Position = CameraMotion.ClampToPivot(position + (Vector3.Normalize(direction) * speed), position);
+        if (ArcBall is { } orbiting)
+        {
+            orbiting.Fly(step);
+        }
+        else
+        {
+            var position = camera.Position;
+            camera.Position = CameraMotion.ClampToPivot(position + step, position);
+        }
+
         ZoomChanged?.Invoke(this, EventArgs.Empty);
         Invalidate();
     }
@@ -478,6 +476,41 @@ public partial class Panel3D
         Invalidate();
     }
 
+    /// <summary>Centres on the picked mesh, or on everything, which is also what the mouse then turns about.</summary>
+    public void FrameSelected()
+    {
+        if (ArcBall is not { } camera || Scene?.World is not { } world)
+        {
+            return;
+        }
+
+        IReadOnlyList<IMesh> meshes = Picked?.Mesh is { } picked ? [picked] : [.. world.Meshes.Where(mesh => mesh.Visible)];
+
+        var low = new Vector3(float.PositiveInfinity);
+        var high = new Vector3(float.NegativeInfinity);
+
+        foreach (var mesh in meshes)
+        {
+            var matrix = mesh.WorldMatrix;
+
+            foreach (var vertex in mesh.Vertices)
+            {
+                var at = Vector3.Transform(vertex, matrix);
+                low = Vector3.Min(low, at);
+                high = Vector3.Max(high, at);
+            }
+        }
+
+        if (!(low.X <= high.X))
+        {
+            return;
+        }
+
+        camera.Frame((low + high) / 2f, Vector3.Distance(low, high) / 2f);
+        ZoomChanged?.Invoke(this, EventArgs.Empty);
+        Invalidate();
+    }
+
     private bool HandleViewKey(Keys key, bool shift, bool control)
     {
         if (ArcBall is null)
@@ -491,6 +524,7 @@ public partial class Panel3D
             case Keys.NumPad3: LookAlong(control ? AxisView.Left : AxisView.Right); return true;
             case Keys.NumPad7: LookAlong(control ? AxisView.Bottom : AxisView.Top); return true;
             case Keys.NumPad9: FlipView(); return true;
+            case Keys.Decimal: FrameSelected(); return true;
 
             case Keys.NumPad4: RotateAroundWorldAxis(Vector3.UnitY, RotationStep); return true;
             case Keys.NumPad6: RotateAroundWorldAxis(Vector3.UnitY, -RotationStep); return true;

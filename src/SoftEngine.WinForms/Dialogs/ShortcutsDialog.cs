@@ -7,10 +7,11 @@ internal sealed class ShortcutsDialog : Form
     private static readonly Section[] Reference =
     [
         new("Camera", [
-            ("Left-drag", "Orbit around what the view is centred on"),
-            ("Right-drag", "Pan"),
-            ("Left + right drag", "Move in and out"),
-            ("Wheel", "Move in and out"),
+            ("Left- or middle-drag", "Orbit around what the view is centred on"),
+            ("Right-drag, or Shift+drag", "Pan"),
+            ("Ctrl+drag, or left + right", "Move in and out"),
+            ("Wheel", "Move toward the cursor, or away"),
+            ("Numpad .", "Centre on the picked mesh, or on everything"),
             ("W A S D", "Fly forward, left, back, right"),
             ("Q / E", "Fly down / up"),
             ("Arrow keys", "The same fly, for a keyboard without a comfortable WASD"),
