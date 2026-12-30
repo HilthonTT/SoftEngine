@@ -943,6 +943,6 @@ public sealed class FrameBuffer(int width, int height)
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int ClampDepth(double z) =>
+    internal static int ClampDepth(double z) =>
         (int)System.Math.Clamp(z, 0d, DepthResolution);
 }

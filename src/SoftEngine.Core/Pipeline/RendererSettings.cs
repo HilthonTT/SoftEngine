@@ -1,4 +1,5 @@
 using SoftEngine.Core.Gizmos;
+using SoftEngine.Core.Modeling;
 using SoftEngine.Core.Pipeline.Debugging;
 
 namespace SoftEngine.Core.Pipeline;
@@ -51,4 +52,13 @@ public sealed class RendererSettings
     }
 
     public TransformGizmo? Gizmo { get; set; }
+
+    /// <summary>The mesh open in Edit Mode, whose cage is drawn over the frame.</summary>
+    public EditSession? EditSession { get; set; }
+
+    /// <summary>How many pixels wide the cage's lines are: the supersampling factor, to come out one pixel.</summary>
+    public int EditPixelSize { get; set; } = 1;
+
+    /// <summary>Draws the cage's hidden side too.</summary>
+    public bool EditThroughSurface { get; set; }
 }

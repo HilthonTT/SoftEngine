@@ -219,6 +219,10 @@ public sealed class SceneGeometry
             var vertices = mesh.Vertices;
             stamp.Add(vertices.Length);
 
+            // Editing replaces a mesh's arrays, often without moving its first or last vertex.
+            stamp.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(vertices));
+            stamp.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(mesh.TriangleColors));
+
             if (vertices.Length > 0)
             {
                 stamp.Add(vertices[0]);

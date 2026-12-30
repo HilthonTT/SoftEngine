@@ -78,7 +78,14 @@ public static class MeshExtensions
     {
         ArgumentNullException.ThrowIfNull(mesh, nameof(mesh));
 
-        return new Mesh(mesh.Vertices, mesh.Triangles, mesh.NormVertices, [.. mesh.TriangleColors])
+        // A skin poses into its own arrays, so a copy sharing them would go on moving with it.
+        var posed = mesh is Mesh { IsEditable: false };
+
+        var copy = new Mesh(
+            posed ? [.. mesh.Vertices] : mesh.Vertices,
+            mesh.Triangles,
+            posed ? [.. mesh.NormVertices] : mesh.NormVertices,
+            [.. mesh.TriangleColors])
         {
             Position = mesh.Position,
             Rotation = new Math.Rotation3D(mesh.Rotation.XPitch, mesh.Rotation.YYaw, mesh.Rotation.ZRoll),
@@ -91,6 +98,19 @@ public static class MeshExtensions
 
             Material = mesh.Material ?? new Material(),
         };
+
+        if (posed)
+        {
+            copy.Tangents = mesh.Tangents is { } tangents ? [.. tangents] : null;
+        }
+
+        if (mesh is Mesh { Model: { } model, Name: var name })
+        {
+            copy.Geometry = copy.Geometry with { Model = model };
+            copy.Name = name;
+        }
+
+        return copy;
     }
 
     public static Triangle[] BuildTriangleIndices(this int[] indices, int vertexCount)

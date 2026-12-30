@@ -48,6 +48,8 @@ public sealed class SkinnedMesh : Mesh
 
     public override float BoundingRadius => _boundingRadius;
 
+    public override bool IsEditable => false;
+
     public override void EnsureTangents()
     {
         base.EnsureTangents();

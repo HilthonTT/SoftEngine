@@ -38,6 +38,8 @@ public sealed class GpuMesh : IDisposable
 
     public Vector3[]? Source { get; private set; }
 
+    private Core.Diagnostics.ColorRGB[]? _colorSource;
+
     private unsafe void BindLayout()
     {
         _gl.BindVertexArray(_vertexArray);
@@ -161,12 +163,22 @@ public sealed class GpuMesh : IDisposable
 
     public unsafe void UploadTriangleColors(IMesh mesh)
     {
-        if (_colorTexture != 0)
+        var colors = mesh.TriangleColors;
+
+        if (ReferenceEquals(_colorSource, colors))
         {
             return;
         }
 
-        var colors = mesh.TriangleColors;
+        _colorSource = colors;
+
+        if (_colorTexture != 0)
+        {
+            _gl.DeleteTexture(_colorTexture);
+            _gl.DeleteBuffer(_colorBuffer);
+            _colorTexture = 0;
+            _colorBuffer = 0;
+        }
 
         if (colors.Length == 0)
         {

@@ -982,6 +982,7 @@ public sealed class GpuRenderer : IRenderer, IDisposable
         || settings.ShowAxes
         || settings.ShowSkeleton
         || settings.Gizmo is { IsActive: true }
+        || settings.EditSession is not null
         || settings.DebugView != DebugView.Off
         || PostProcess is { HasEffects: true }
         || Diagnostics.IsProbing;

@@ -1,6 +1,7 @@
 using SoftEngine.Core.Buffers;
 using SoftEngine.Core.Diagnostics;
 using SoftEngine.Core.Gizmos;
+using SoftEngine.Core.Modeling;
 using SoftEngine.Core.Scenes;
 using System.Numerics;
 
@@ -73,6 +74,16 @@ internal static class SceneOverlayPass
         GraphicsEventLog events,
         bool recordProbeContext)
     {
+        if (settings.EditSession is { } session)
+        {
+            if (recordProbeContext)
+            {
+                FrameBuffer.SetProbeContext(-1, PixelWriteSource.WireFrame, -1, -1, null);
+            }
+
+            EditOverlay.Draw(scene, session, System.Math.Max(1, settings.EditPixelSize), settings.EditThroughSurface);
+        }
+
         if (settings.Gizmo is { IsActive: true } gizmo)
         {
             var surface = scene.Surface;
