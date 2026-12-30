@@ -4,7 +4,7 @@ namespace SoftEngine.WinForms;
 
 /// <summary>
 /// What the viewer was asked to do from its command line:
-/// <c>SoftEngine.WinForms [file] [--workspace name] [--select n] [--time s] [--viewport WxH] [--screenshot out.png]</c>.
+/// <c>SoftEngine.WinForms [file] [--workspace name] [--select n] [--edit] [--tab name] [--time s] [--viewport WxH] [--screenshot out.png]</c>.
 /// </summary>
 /// <remarks>
 /// A file on its own is what Explorer's "Open with" passes, and opens like a dropped file —
@@ -15,6 +15,8 @@ internal sealed record ViewerArguments
 {
     public static readonly string[] WorkspaceNames = ["Layout", "Shading", "Rendering", "Debugging"];
 
+    public static readonly string[] TabNames = ["Render", "Scene", "World", "Object", "Modifiers", "Material", "Debug"];
+
     /// <summary>A model, scene document or panorama to open instead of the default world.</summary>
     public string? Path { get; init; }
 
@@ -23,6 +25,12 @@ internal sealed record ViewerArguments
 
     /// <summary>The index, in the world's mesh list, of a mesh to select once it is loaded.</summary>
     public int? Select { get; init; }
+
+    /// <summary>Open the selected mesh, or the first one, in Edit Mode with nothing selected.</summary>
+    public bool Edit { get; init; }
+
+    /// <summary>The properties tab to show, by name.</summary>
+    public string? Tab { get; init; }
 
     /// <summary>Size the window so the viewport is exactly this many pixels.</summary>
     public Size? Viewport { get; init; }
@@ -40,6 +48,8 @@ internal sealed record ViewerArguments
         string? path = null;
         string? workspace = null;
         int? select = null;
+        var edit = false;
+        string? tab = null;
         Size? viewport = null;
         string? screenshot = null;
         float? time = null;
@@ -85,6 +95,23 @@ internal sealed record ViewerArguments
                         else
                         {
                             errors.Add($"--select takes a mesh index of 0 or more, not \"{index}\".");
+                        }
+                    }
+
+                    break;
+
+                case "--edit":
+                    edit = true;
+                    break;
+
+                case "--tab":
+                    if (Value() is { } page)
+                    {
+                        tab = Array.Find(TabNames, known => string.Equals(known, page, StringComparison.OrdinalIgnoreCase));
+
+                        if (tab is null)
+                        {
+                            errors.Add($"There is no \"{page}\" tab — choose {string.Join(", ", TabNames)}.");
                         }
                     }
 
@@ -149,6 +176,8 @@ internal sealed record ViewerArguments
             Path = path,
             Workspace = workspace,
             Select = select,
+            Edit = edit,
+            Tab = tab,
             Viewport = viewport,
             Screenshot = screenshot,
             Time = time,

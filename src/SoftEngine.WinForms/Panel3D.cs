@@ -376,14 +376,17 @@ public partial class Panel3D : UserControl
 
     public Size BufferSize => _bufferSize;
 
-    public void SelectPixel(Point? pixel)
+    public void SelectPixel(Point? pixel, bool extend = false)
     {
         if (pixel is { } p && (p.X < 0 || p.Y < 0 || p.X >= _bufferSize.Width || p.Y >= _bufferSize.Height))
         {
             pixel = null;
         }
 
-        UpdatePick(pixel);
+        if (EditSession is null)
+        {
+            UpdatePick(pixel, extend);
+        }
 
         if (pixel == _selectedPixel)
         {
@@ -398,16 +401,31 @@ public partial class Panel3D : UserControl
         Invalidate();
     }
 
-    private void UpdatePick(Point? pixel)
+    private void UpdatePick(Point? pixel, bool extend)
     {
         var hit = pixel is { } p && Scene is { Surface.Width: > 0, World: not null } && SampleOf(p) is var sample
             ? ScenePicker.Pick(Scene, sample.X, sample.Y)
             : null;
 
-        var changed = hit?.MeshIndex != Picked?.MeshIndex || hit?.TriangleIndex != Picked?.TriangleIndex;
+        if (extend)
+        {
+            if (hit is { } toggled)
+            {
+                ToggleMesh(toggled.Mesh);
+            }
+
+            return;
+        }
+
+        var changed = !ReferenceEquals(hit?.Mesh, Picked?.Mesh) || hit?.TriangleIndex != Picked?.TriangleIndex || _selected.Count > 1;
 
         Picked = hit;
-        RendererSettings.HighlightedMesh = hit?.MeshIndex ?? -1;
+        _selected.Clear();
+
+        if (hit is not null)
+        {
+            _selected.Add(hit.Value.Mesh);
+        }
 
         if (changed)
         {
@@ -418,26 +436,13 @@ public partial class Panel3D : UserControl
 
     public void SelectMesh(IMesh? mesh)
     {
-        var index = mesh is not null && Scene?.World is { } world ? world.Meshes.IndexOf(mesh) : -1;
-
-        if (mesh is null || index < 0)
-        {
-            ClearPick();
-            return;
-        }
-
-        Picked = new PickHit(mesh, index, -1, 0f, mesh.WorldMatrix.Translation, Vector3.Zero);
-        RendererSettings.HighlightedMesh = index;
-
-        PickedChanged?.Invoke(this, EventArgs.Empty);
-        Invalidate();
+        SelectMeshes(mesh is null ? [] : [mesh]);
     }
 
     public void ClearPick()
     {
-        RendererSettings.HighlightedMesh = -1;
-
         CancelTransform();
+        _selected.Clear();
 
         if (Gizmo is { } gizmo)
         {
@@ -471,6 +476,21 @@ public partial class Panel3D : UserControl
     }
 
     public void ClearSelectedPixel() => SelectPixel(null);
+
+    /// <summary>Drops the probed pixel but keeps the selection.</summary>
+    public void ClearSelectedPixelMarker()
+    {
+        if (_selectedPixel is null)
+        {
+            return;
+        }
+
+        _selectedPixel = null;
+        ApplyProbe();
+
+        SelectedPixelChanged?.Invoke(this, EventArgs.Empty);
+        Invalidate();
+    }
 
     private static Point ToBufferPixel(Point client) => client;
 
@@ -538,7 +558,7 @@ public partial class Panel3D : UserControl
             if (_selectedPixel is { } pixel &&
                 (pixel.X >= bufferSize.Width || pixel.Y >= bufferSize.Height))
             {
-                SelectPixel(null);
+                ClearSelectedPixelMarker();
             }
         }
 
@@ -554,12 +574,17 @@ public partial class Panel3D : UserControl
             refining.Trace.Denoise = refining.AccumulatedSamples < TraceDenoiseUntil;
         }
 
+        FitParallelView();
+        RefreshHighlight();
+        RendererSettings.EditPixelSize = _superSampling;
+
         Renderer.Render(Scene, Painter);
         BitmapBlitter.FillBitmap(bmp, PresentablePixels());
 
         g.DrawImage(bmp, Point.Empty);
 
         DrawSelectionMarker(g);
+        DrawBoxSelect(g);
 
         if (ShowStatsOverlay)
         {

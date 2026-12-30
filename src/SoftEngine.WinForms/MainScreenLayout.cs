@@ -46,6 +46,11 @@ public sealed partial class MainScreen
     private System.Windows.Forms.Timer tmrDebugRefresh = null!;
 
     // Viewport header.
+    private Label lblMode = null!;
+    private IconButton btnSelectVertices = null!;
+    private IconButton btnSelectEdges = null!;
+    private IconButton btnSelectFaces = null!;
+    private IconButton btnXRay = null!;
     private MenuStrip viewportMenu = null!;
     private IconButton btnShadeWireframe = null!;
     private IconButton btnShadeSolid = null!;
@@ -107,6 +112,7 @@ public sealed partial class MainScreen
     // Properties: Object.
     private Label lblObjectName = null!;
     private Label lblObjectHint = null!;
+    private TextBox txtObjectName = null!;
     private VectorField vecLocation = null!;
     private VectorField vecRotation = null!;
     private VectorField vecScale = null!;
@@ -117,7 +123,22 @@ public sealed partial class MainScreen
     private PropertyPanel pnlTransform = null!;
     private PropertyPanel pnlVisibility = null!;
 
+    // Properties: Modifiers.
+    private StackPanel modifiersPage = null!;
+    private Label lblModifierHint = null!;
+    private PropertyPanel pnlModifiers = null!;
+    private Button btnAddModifier = null!;
+    private Button btnApplyModifiers = null!;
+
     // Properties: Material.
+    private PropertyPanel pnlSurface = null!;
+    private ColorSwatch clrBase = null!;
+    private NumberField numMetallic = null!;
+    private NumberField numRoughness = null!;
+    private ColorSwatch clrEmission = null!;
+    private NumberField numEmission = null!;
+    private NumberField numTransmission = null!;
+    private NumberField numRefraction = null!;
     private RadioButton rdbNoneShading = null!;
     private RadioButton rdbClassicShading = null!;
     private RadioButton rdbFlatShading = null!;
@@ -145,6 +166,8 @@ public sealed partial class MainScreen
 
     // Menus.
     private ToolStripMenuItem mnuFile = null!;
+    private ToolStripMenuItem mnuNew = null!;
+    private ToolStripMenuItem mnuExportObj = null!;
     private ToolStripMenuItem mnuLoadModel = null!;
     private ToolStripMenuItem mnuOpenModel = null!;
     private ToolStripMenuItem mnuOpenScene = null!;
@@ -337,12 +360,14 @@ public sealed partial class MainScreen
         mnuOpenRecent = Item("Open &Recent");
         mnuOpenRecent.DropDownItems.Add(mnuClearRecent);
         mnuSaveScene = Item("&Save Scene As…", Keys.Control | Keys.S);
+        mnuNew = Item("&New", tip: "Start again from a single cube.");
+        mnuExportObj = Item("E&xport OBJ…", tip: "Write the visible meshes, modifiers worked in, as a Wavefront OBJ file.");
         mnuExit = Item("&Quit", Keys.Control | Keys.Q);
 
         mnuFile = new ToolStripMenuItem("&File");
         mnuFile.DropDownItems.AddRange([
-            mnuLoadModel, mnuOpenModel, mnuOpenScene, mnuOpenRecent,
-            new ToolStripSeparator(), mnuSaveScene,
+            mnuNew, mnuLoadModel, mnuOpenModel, mnuOpenScene, mnuOpenRecent,
+            new ToolStripSeparator(), mnuSaveScene, mnuExportObj,
             new ToolStripSeparator(), mnuExit,
         ]);
 
@@ -521,7 +546,7 @@ public sealed partial class MainScreen
         viewportArea.Body.Controls.Add(panel3D1);
 
         // Header: mode, menus, and on the right the overlay, snap and shading switches.
-        var mode = new Label
+        lblMode = new Label
         {
             Text = "Object Mode",
             AutoSize = false,
@@ -530,9 +555,20 @@ public sealed partial class MainScreen
             BackColor = Theme.Widget,
             ForeColor = Theme.TextPrimary,
             Margin = new Padding(2, 0, 6, 0),
+            Cursor = Cursors.Hand,
         };
 
-        toolTip1.SetToolTip(mode, "Objects are moved, turned and scaled whole. Edit Mode is a modelling program's next step; this one stops here.");
+        toolTip1.SetToolTip(lblMode, "Object Mode moves objects whole; Edit Mode shapes the selected one (Tab)");
+
+        btnSelectVertices = new IconButton { Glyph = Glyph.Vertices, Segment = -1, Margin = new Padding(0) };
+        btnSelectEdges = new IconButton { Glyph = Glyph.Edges, Segment = 0, Margin = new Padding(0) };
+        btnSelectFaces = new IconButton { Glyph = Glyph.Faces, Segment = 1, Margin = new Padding(0, 0, 6, 0) };
+        btnXRay = new IconButton { Glyph = Glyph.XRay, Toggle = true, Margin = new Padding(0, 0, 6, 0) };
+
+        toolTip1.SetToolTip(btnSelectVertices, "Select vertices (1)");
+        toolTip1.SetToolTip(btnSelectEdges, "Select edges (2)");
+        toolTip1.SetToolTip(btnSelectFaces, "Select faces (3)");
+        toolTip1.SetToolTip(btnXRay, "X-ray — show and select what the surface hides (Alt+Z)");
 
         viewportMenu = new MenuStrip
         {
@@ -545,7 +581,7 @@ public sealed partial class MainScreen
             Dock = DockStyle.None,
         };
 
-        viewportArea.HeaderTools.Controls.Add(mode);
+        viewportArea.HeaderTools.Controls.AddRange([lblMode, btnSelectVertices, btnSelectEdges, btnSelectFaces, btnXRay]);
         viewportArea.HeaderTools.Controls.Add(viewportMenu);
 
         btnOverlays = new IconButton { Glyph = Glyph.Overlays, Size = new Size(34, 22), Margin = new Padding(0, 0, 6, 0) };
@@ -651,7 +687,8 @@ public sealed partial class MainScreen
         BuildSceneTab(properties.AddTab("Scene", Glyph.Scene, "Scene — the loaded model, what the viewport overlays, animation"));
         BuildWorldTab(properties.AddTab("World", Glyph.World, "World — sky, environment light, baked light, mist"));
         BuildObjectTab(properties.AddTab("Object", Glyph.Object, "Object — the selected mesh's transform and visibility"));
-        BuildMaterialTab(properties.AddTab("Material", Glyph.Material, "Material — shading model and texture filtering"));
+        BuildModifiersTab(properties.AddTab("Modifiers", Glyph.Modifier, "Modifiers — subdivision, mirror, array, solidify and bevel, worked in without touching the mesh"));
+        BuildMaterialTab(properties.AddTab("Material", Glyph.Material, "Material — the selected mesh's surface, the shading model and texture filtering"));
         BuildDebugTab(properties.AddTab("Debug", Glyph.Debug, "Debug — present one of the frame's buffers"));
     }
 
@@ -753,13 +790,20 @@ public sealed partial class MainScreen
         };
 
         pnlObject = new PropertyPanel("Object");
+        txtObjectName = new TextBox
+        {
+            BackColor = Theme.WidgetSunken,
+            ForeColor = Theme.ActiveObject,
+            BorderStyle = BorderStyle.FixedSingle,
+            Font = Theme.UiFontBold,
+        };
+        pnlObject.Add(new PropertyRow("Name", txtObjectName));
         lblObjectName = pnlObject.Add(new Label
         {
             Height = 24,
-            ForeColor = Theme.ActiveObject,
+            ForeColor = Theme.TextSecondary,
             BackColor = Theme.Panel,
             TextAlign = ContentAlignment.MiddleLeft,
-            Font = Theme.UiFontBold,
             AutoEllipsis = true,
         });
 
@@ -780,8 +824,48 @@ public sealed partial class MainScreen
         page.Controls.AddRange([lblObjectHint, pnlObject, pnlTransform, pnlVisibility, tool]);
     }
 
+    private void BuildModifiersTab(StackPanel page)
+    {
+        modifiersPage = page;
+
+        lblModifierHint = new Label
+        {
+            Height = 60,
+            ForeColor = Theme.TextSecondary,
+            BackColor = Theme.Surface,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Text = "Select an object to give it modifiers.\nOnes bound to a skeleton take none.",
+        };
+
+        pnlModifiers = new PropertyPanel("Modifiers");
+        btnAddModifier = pnlModifiers.Add(Push("Add Modifier…", Glyph.Modifier, "They run from the top down, each on what the last made"));
+        btnApplyModifiers = pnlModifiers.Add(Push("Apply All", Glyph.None, "Make the modified shape the mesh itself"));
+        btnApplyModifiers.Click += (s, e) => ApplyModifiers();
+
+        page.Controls.AddRange([lblModifierHint, pnlModifiers]);
+    }
+
     private void BuildMaterialTab(StackPanel page)
     {
+        pnlSurface = new PropertyPanel("Surface");
+        toolTip1.SetToolTip(pnlSurface, "Objects made by duplicating one another share a material, and change together");
+
+        T Row<T>(string label, T field) where T : Control
+        {
+            pnlSurface.Add(new PropertyRow(label, field));
+            return field;
+        }
+
+        NumberField Amount(float high = 1f, float low = 0f) => new() { Step = (high - low) * 0.005f, Minimum = low, Maximum = high };
+
+        clrBase = Row("Base Color", new ColorSwatch());
+        numMetallic = Row("Metallic", Amount());
+        numRoughness = Row("Roughness", Amount());
+        numTransmission = Row("Transmission", Amount());
+        numRefraction = Row("IOR", Amount(3f, 1f));
+        clrEmission = Row("Emission", new ColorSwatch());
+        numEmission = Row("Strength", Amount(100f));
+
         var model = new PropertyPanel("Shading Model");
         rdbNoneShading = model.Add(Radio("None (overlays only)", Glyph.Wireframe, "No surface at all — only the wireframe and other overlays"));
         rdbClassicShading = model.Add(Radio("Classic", Glyph.Solid, "Each triangle in its own flat colour, unlit"));
@@ -797,7 +881,7 @@ public sealed partial class MainScreen
         chkTrilinear = filtering.Add(Check("Trilinear", "Blend the two mip levels a surface falls between, instead of stepping from one to the next"));
         chkAnisotropic = filtering.Add(Check("Anisotropic", "Measure the two axes of a pixel's texture footprint apart and spread several taps along the longer one, so a surface seen edge-on stays sharp instead of blurring"));
 
-        page.Controls.AddRange([model, filtering]);
+        page.Controls.AddRange([pnlSurface, model, filtering]);
     }
 
     private void BuildDebugTab(StackPanel page)

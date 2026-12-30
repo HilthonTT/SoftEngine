@@ -36,39 +36,19 @@ public sealed partial class MainScreen
         _transform.Snap = _gizmo.Snap;
         panel3D1.Transform = _transform;
 
-        panel3D1.DeleteRequested += (s, mesh) => DeleteMesh(mesh);
+        panel3D1.DeleteRequested += (s, e) => DeleteObjects();
 
         mnuDelete.Click += (s, e) =>
         {
-            if (panel3D1.Picked?.Mesh is { } mesh)
+            if (Session is null)
             {
-                DeleteMesh(mesh);
+                DeleteObjects();
+            }
+            else
+            {
+                _deleteMenu?.Show(Cursor.Position);
             }
         };
-    }
-
-    private void DeleteMesh(IMesh mesh)
-    {
-        if (panel3D1.Scene?.World is not { } world)
-        {
-            return;
-        }
-
-        var edit = MeshListEdit.Remove(world, mesh);
-
-        if (edit is null)
-        {
-            return;
-        }
-
-        _history.Push(edit);
-
-        panel3D1.ClearPick();
-
-        panel3D1.ResetTemporalHistory();
-        panel3D1.Invalidate();
-
-        UpdateStatus();
     }
 
     private ContextMenuStrip BuildAddMenu()
@@ -105,6 +85,12 @@ public sealed partial class MainScreen
 
         var mesh = PrimitiveFactory.Create(shape, AddedPrimitiveSize * MathF.Max(panel3D1.ReferenceDistance, 0.0001f));
         mesh.Position = AddPosition();
+
+        if (Session is { } session)
+        {
+            AddToCage(session, mesh);
+            return;
+        }
 
         _history.Push(MeshListEdit.Add(world, mesh, world.Meshes.Count));
 

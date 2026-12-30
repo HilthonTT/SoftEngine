@@ -246,10 +246,13 @@ public sealed class GpuRenderer : IRenderer, IDisposable
             DrawWireframe(scene, viewProjection, WireframeColor, meshIndex: -1, surface.IsHighDynamicRange);
         }
 
-        if (settings.HighlightedMesh >= 0)
+        foreach (var highlighted in settings.HighlightedMeshes)
         {
-            events.Add(GraphicsEventKind.WireFrameOverlayDraw, MeshId(scene) + settings.HighlightedMesh);
-            DrawWireframe(scene, viewProjection, HighlightColor, settings.HighlightedMesh, surface.IsHighDynamicRange);
+            if (highlighted >= 0)
+            {
+                events.Add(GraphicsEventKind.WireFrameOverlayDraw, MeshId(scene) + highlighted);
+                DrawWireframe(scene, viewProjection, HighlightColor, highlighted, surface.IsHighDynamicRange);
+            }
         }
 
         _gl.EndQuery(QueryTarget.SamplesPassed);

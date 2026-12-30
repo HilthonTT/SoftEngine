@@ -32,16 +32,17 @@ public static class EditPicker
         return found;
     }
 
+    /// <summary>The edge nearest a point, of the cage as it was before any tool now running.</summary>
     public static EdgeKey? Edge(Scene scene, EditSession session, Vector2 at, float radius, bool throughSurface = false)
     {
         var projector = new EditProjector(scene, session);
         var nearest = radius * radius;
         EdgeKey? found = null;
 
-        foreach (var edge in session.Cage.Topology.Edges)
+        foreach (var edge in session.Start.Topology.Edges)
         {
-            if (!projector.TryScreen(session.Cage.Vertices[edge.A], out var a) ||
-                !projector.TryScreen(session.Cage.Vertices[edge.B], out var b))
+            if (!projector.TryScreen(session.Start.Vertices[edge.A], out var a) ||
+                !projector.TryScreen(session.Start.Vertices[edge.B], out var b))
             {
                 continue;
             }

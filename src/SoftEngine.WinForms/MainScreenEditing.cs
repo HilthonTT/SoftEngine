@@ -34,7 +34,7 @@ public sealed partial class MainScreen
 
         panel3D1.PickedChanged += (s, e) =>
         {
-            _gizmo.Target = panel3D1.Picked?.Mesh;
+            _gizmo.Target = panel3D1.EditSession is null ? panel3D1.Picked?.Mesh : null;
             panel3D1.Invalidate();
         };
 
@@ -65,6 +65,7 @@ public sealed partial class MainScreen
         mnuSnap.CheckedChanged += (s, e) => ApplySnapping(mnuSnap.Checked);
 
         InitializePrimitives();
+        InitializeModeling();
 
         UpdateEditMenu();
     }
@@ -88,23 +89,10 @@ public sealed partial class MainScreen
     {
         CancelFieldTyping();
 
-        switch (command)
+        if (command is not null)
         {
-            case null:
-                return;
-
-            case TransformEdit edit:
-                _gizmo.Target = edit.Mesh;
-                break;
-
-            case MeshListEdit list:
-                panel3D1.SelectMesh(list.Mesh);
-                panel3D1.ResetTemporalHistory();
-                break;
+            AfterHistoryStep(command);
         }
-
-        UpdateStatus();
-        panel3D1.Invalidate();
     }
 
     private void UpdateEditMenu()

@@ -484,7 +484,7 @@ internal sealed class PropertiesEditor : Panel
 
         for (var i = 0; i < _tabs.Count; i++)
         {
-            if (i == 5)
+            if (_tabs[i].Key == "Debug")
             {
                 // A little air between the scene tabs and the debugging one, as between groups.
                 y += LogicalToDeviceUnits(8);
@@ -509,7 +509,9 @@ internal sealed class PropertiesEditor : Panel
 
     private void FitPages()
     {
-        var width = _host.ClientSize.Width - _host.Padding.Horizontal;
+        // Room for the scroll bar whether it is showing or not: pages fitted to the width without it
+        // are too wide the moment it appears, and bring a second one along the bottom.
+        var width = _host.Width - SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi) - _host.Padding.Horizontal;
 
         foreach (var (_, _, page) in _tabs)
         {

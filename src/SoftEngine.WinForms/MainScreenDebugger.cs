@@ -58,6 +58,8 @@ public sealed partial class MainScreen
         mnuOpenModel.Click += async (s, e) => await OpenModelAsync();
         mnuOpenScene.Click += async (s, e) => await OpenSceneAsync();
         mnuSaveScene.Click += (s, e) => SaveScene();
+        mnuExportObj.Click += (s, e) => ExportObj();
+        mnuNew.Click += async (s, e) => await PrepareWorldAsync("cube");
         mnuScreenshot.Click += (s, e) => SaveScreenshot();
         lblScreenshotHint.Click += (s, e) => SaveScreenshot();
         mnuExit.Click += (s, e) => Close();
@@ -305,9 +307,7 @@ public sealed partial class MainScreen
 
         mnuDelete.Enabled = panel3D1.Picked is not null;
 
-        lblHintStatus.Text = _transform is { IsActive: true }
-            ? $"{_transform.Describe()}     X Y Z  Constrain to axis     LMB · Enter  Confirm     RMB · Esc  Cancel"
-            : DefaultHints;
+        lblHintStatus.Text = Hints();
 
         if (_gizmo is { IsActive: true, Target: { } target })
         {

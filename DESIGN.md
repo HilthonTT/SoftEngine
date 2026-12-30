@@ -795,14 +795,37 @@ unlisted. It restores the mesh's **position in the list** too: a scene document 
 index and so does the debugger's `obj:7`, so putting one back at the end would silently renumber
 everything after it.
 
-One limitation, and it is the format's: rotation drives the mesh's own **Euler angles**, so with two
-of three at zero a ring turns about the world axis drawn, and with all three set it does not.
+A mesh's rotation is stored as **Euler angles**, so a ring that added to one of them would turn about
+the axis drawn only while the other two are zero. Once they are not, the handles compose the turn as
+a quaternion, the way **R** does.
+
+### Modelling
+
+**Tab** opens a mesh in Edit Mode. What is edited is not its triangles but an
+[`EditMesh`](src/SoftEngine.Core/Modeling/EditMesh.cs): polygons over shared vertices, read off the
+triangles the first time by welding what coincides and pairing triangles back into quads. The
+triangles are made from it again after each edit, splitting a vertex only where its faces disagree
+about the normal or the texture.
+
+- **An `EditMesh` never changes.** Every tool in
+  [`MeshOperators`](src/SoftEngine.Core/Modeling/MeshOperators.cs) is a function from a mesh and a
+  selection to a new pair. Undo keeps the old one, so it is exact, and a tool that follows the cursor
+  works each result out from where it began rather than from the last.
+- **The arrays are replaced, never written into.** Duplicates, and one shape hung from several nodes of
+  a file, share theirs.
+- **Modifiers are kept beside the cage, not worked into it**
+  ([`MeshModel`](src/SoftEngine.Core/Modeling/MeshModel.cs)): the mesh drawn is the cage run through
+  them. They stop at 400,000 faces rather than take the machine down with a slip of a slider.
+- **The cage is an overlay**, drawn by the pass both rasterizers share and tested against the frame's
+  own depth. Picking reads that depth too, so what can be clicked is what can be seen. The path tracer
+  draws no overlays, so entering Edit Mode goes back to the rasterizer.
 
 ## Scene files
 
 `File ▸ Save scene as…` writes JSON
 ([`SceneSerializer`](src/SoftEngine.Core/Scenes/Serialization/SceneSerializer.cs)): camera,
-projection, lights, per-mesh transforms, shading, fog, shadows and the post stack.
+projection, lights, per-mesh transforms, materials, what was modelled, shading, fog, shadows and the
+post stack.
 
 ```json
 {
@@ -816,8 +839,10 @@ projection, lights, per-mesh transforms, shading, fog, shadows and the post stac
 }
 ```
 
-**It deliberately contains no vertices** — a scene document names the model and records what was done
-to it. Every section is optional and a missing one means "leave this alone", which is what makes the
+**It contains no vertices it can do without** — a scene document names the model and records what was
+done to it. Only a mesh added or modelled in the editor, which no model file holds, is written out:
+its polygons and its modifiers, checked on the way in before anything in the world is touched. Added
+meshes have index -1, which older versions skip, and deleted ones are listed under `removed`. Every section is optional and a missing one means "leave this alone", which is what makes the
 format writable by hand. Vectors are one-line arrays. A light with no falloff writes **no range at
 all**, since recording infinity as a large number turns "no falloff" into "an enormous falloff".
 Meshes are addressed by index, and an index past the end is skipped rather than thrown on. The
@@ -838,7 +863,7 @@ so a picture in this file can be regenerated rather than recreated by hand.
 ![The editor: viewport, outliner, properties and timeline](docs/screenshots/elephant.png)
 
 The viewer is laid out the way a desktop 3D suite is: a top bar of menus and **workspace** tabs; the
-3D viewport with its own header — mode, View/Select/Add/Object menus, overlay and snap toggles, and a
+3D viewport with its own header — mode, View/Select/Add and Object or Mesh menus, overlay and snap toggles, and a
 four-way shading switch — and a tool shelf down its left edge; the **outliner** and the **properties
 editor** stacked down the right; a **timeline** along the bottom; and a status bar that shows what the
 mouse and keys will do before it shows the scene's counts. Anyone who has used Blender knows where

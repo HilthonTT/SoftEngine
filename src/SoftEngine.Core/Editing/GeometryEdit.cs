@@ -32,6 +32,14 @@ public sealed class GeometryEdit : IEditCommand, IMeshEdit
         return new GeometryEdit(mesh, before, description);
     }
 
+    /// <summary>The change since an earlier geometry, for one made in steps; null if there was none.</summary>
+    public static GeometryEdit? Between(Mesh mesh, MeshGeometry before, string description)
+    {
+        ArgumentNullException.ThrowIfNull(mesh, nameof(mesh));
+
+        return mesh.Geometry == before ? null : new GeometryEdit(mesh, before, description);
+    }
+
     public void Apply() => Mesh.Geometry = _after;
 
     public void Revert() => Mesh.Geometry = _before;

@@ -51,6 +51,9 @@ render it as a reference.
 - Transparency sorted per triangle, or **order-independent** and resolved per pixel.
 - **Scene editing**: ray-cast picking, drag gizmos and Blender-style keyboard transforms (G, R, S),
   an outliner, typed or dragged transforms, undoable.
+- **Modelling**: an Edit Mode on vertices, edges and faces — extrude, inset, bevel, loop cut,
+  subdivide, merge, dissolve, fill — and live **modifiers**: subdivision surface, mirror, array,
+  solidify, bevel. Saved in the scene, or exported as OBJ.
 - A **path-traced reference** with an a-trous **denoiser** guided by its own albedo, normals and
   depth, so a handful of paths per pixel is already an image you can read.
 - **JSON scene files**, a **headless CLI** (stills and sequences), and a **graphics debugger** with
@@ -69,8 +72,8 @@ render it as a reference.
 ```bash
 dotnet build SoftEngine.slnx
 dotnet run --project src/SoftEngine.WinForms                  # interactive viewer
-dotnet test --project tests/SoftEngine.Core.Tests             # 979 tests
-dotnet test --project tests/SoftEngine.WinForms.Tests         # 113 viewer tests, Windows only
+dotnet test --project tests/SoftEngine.Core.Tests             # 1052 tests
+dotnet test --project tests/SoftEngine.WinForms.Tests         # 135 viewer tests, Windows only
 dotnet run -c Release --project bench/SoftEngine.Benchmarks   # Release, or you measure the debugger
 ```
 
@@ -90,9 +93,9 @@ The window is arranged like a desktop 3D suite, so it reads at a glance if you h
   row to select it; double-click to open its properties.
 - **Properties** — tabs for **Render** (engine, sampling, rasterizer, shadows, post-processing,
   colour management), **Scene** (the loaded model, viewport overlays, animation), **World** (sky,
-  panorama, baked light, mist), **Object** (location, rotation and scale — drag a field to scrub it,
-  click to type — and visibility), **Material** (shading model, texture filtering) and **Debug**
-  (buffer views).
+  panorama, baked light, mist), **Object** (name, location, rotation and scale — drag a field to scrub
+  it, click to type — and visibility), **Modifiers**, **Material** (the selected mesh's surface, the
+  shading model, texture filtering) and **Debug** (buffer views).
 - **Timeline** — play, pause, jump to either end, and scrub the loaded animation frame by frame.
 - **Status bar** — what the mouse and keys do right now (during a G/R/S, what the gesture is doing),
   then the selection and the scene's object, vertex and triangle counts.
@@ -106,10 +109,12 @@ on the way out), **Debugging** opens the graphics debugger's panels around the v
 | **Middle- or left-drag** | Orbit; with **Shift** pan (or right-drag), with **Ctrl** move in and out |
 | **Wheel / Numpad .** | Move toward the cursor / centre on the picked mesh |
 | **W A S D / Q E** | Fly; **Shift** faster, **Ctrl** finer. The step scales with camera distance |
-| **Numpad 1/3/7/9, 4/6/8/2** | Axis views and 15° turns, as close to Blender's as a Y-up world allows |
-| **Left-click** | Probe the pixel *and* pick what is under it (**Esc** clears, **Tab** cycles) |
+| **Numpad 1/3/7/9, 4/6/8/2, 5** | Axis views, 15° turns, perspective on or off, as close to Blender's as a Y-up world allows |
+| **Left-click** | Probe the pixel *and* pick what is under it (**Esc** clears, **Ctrl+Tab** cycles); **Shift** adds another |
 | **Shift+A** | Add a primitive — plane, cube, UV/ico sphere, cylinder, cone, torus |
-| **G / R / S** | Move / turn / scale the selected mesh with the cursor; **X Y Z** constrain, click confirms, **Esc** cancels |
+| **G / R / S** | Move / turn / scale the selected mesh with the cursor; **X Y Z** constrain, a typed number sets it exactly, click confirms, **Esc** cancels |
+| **Shift+D / Ctrl+J** | Duplicate the selection / join it into the last one selected |
+| **Tab** | Edit Mode and back |
 | **Alt+G / Alt+R / Alt+S** | Clear the selection's location / rotation / scale |
 | **H / Alt+H** | Hide the selection / show everything hidden |
 | **X** or **Del** | Delete the selected mesh |
@@ -123,7 +128,26 @@ on the way out), **Debugging** opens the graphics debugger's panels around the v
 `G`, `R`, `S` and `X` act on the selection and only on it, so with nothing selected `S` still flies
 the camera and `X` still turns the view. **Esc** deselects and hands them back.
 
-There are about fifty bindings and only some are menu items, so **Help ▸ Keyboard and Mouse** (**F1**)
+In **Edit Mode**:
+
+![A cube inset, extruded, cut and smoothed into a cup](docs/screenshots/modelling.gif)
+
+![Edit Mode, with a subdivision modifier](docs/screenshots/edit-mode.png)
+
+| Control | Action |
+| --- | --- |
+| **1 / 2 / 3** | Select vertices / edges / faces |
+| **Click**, **double-click**, **B**, **L**, **A** | Select one, a loop, a box, what is connected, everything |
+| **E / I / Ctrl+B / Ctrl+R** | Extrude / inset / bevel / loop cut (the wheel sets the number of cuts) |
+| **F / M / X** | Make a face / merge / delete or dissolve |
+| **Shift+D / P / Shift+N** | Duplicate / separate into its own object / turn faces outward |
+| **Alt+Z** | See and select through the surface |
+
+This is a small part of what Blender does. There is no sculpting, UV or weight editing, node editor,
+curves, particles or simulation, and no `.blend` files. Meshes bound to a skeleton can be moved but
+not edited, and only one mesh is edited at a time.
+
+There are more than seventy bindings and only some are menu items, so **Help ▸ Keyboard and Mouse** (**F1**)
 is the list — a control nobody can discover is a control nobody has.
 
 **Dropping a file on the window** — or passing it on the command line, which is what Explorer's
@@ -234,14 +258,14 @@ src/
 bench/SoftEngine.Benchmarks/   # headless frame-time harness
 tests/SoftEngine.Core.Tests/   # xUnit suite in folders mirroring the engine, and Golden/
                                #   image baselines — which stay put, see DESIGN.md § Testing
-tests/SoftEngine.WinForms.Tests/ # the viewer's window-free logic (net11.0-windows)
+tests/SoftEngine.WinForms.Tests/ # the viewer's logic, and the editor off screen (net11.0-windows)
 docs/screenshots/              # every image the docs show, the scenes they are rendered from,
                                #   and capture.ps1, which regenerates them
 ```
 
 ## Testing
 
-`dotnet test --project tests/SoftEngine.Core.Tests` — **979 tests**. Alongside the unit tests, eighteen
+`dotnet test --project tests/SoftEngine.Core.Tests` — **1052 tests**. Alongside the unit tests, eighteen
 generated scenes are rendered headless at 320×180 and compared against committed PNG baselines, so a
 change that alters the picture shows up in the diff as a picture. `SOFTENGINE_UPDATE_GOLDEN=1` is the
 only way to re-record one, and a failing run drops the actual frame and a diff image beside the

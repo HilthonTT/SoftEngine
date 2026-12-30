@@ -45,6 +45,7 @@ public class ViewerArgumentsTests
     [InlineData("--workspace", "Sculpting")]
     [InlineData("--select", "-1")]
     [InlineData("--select", "two")]
+    [InlineData("--tab", "Nodes")]
     [InlineData("--time", "-1")]
     [InlineData("--time", "soon")]
     [InlineData("--viewport", "1280")]
@@ -81,5 +82,15 @@ public class ViewerArgumentsTests
 
         Assert.Equal("a.obj", args.Path);
         Assert.Single(args.Errors);
+    }
+
+    [Fact]
+    public void Parse_EditAndTab_AreReadWhateverTheCase()
+    {
+        var arguments = ViewerArguments.Parse(["--edit", "--tab", "modifiers"]);
+
+        Assert.Empty(arguments.Errors);
+        Assert.True(arguments.Edit);
+        Assert.Equal("Modifiers", arguments.Tab);
     }
 }

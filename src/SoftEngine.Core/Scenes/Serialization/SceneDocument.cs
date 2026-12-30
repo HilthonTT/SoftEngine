@@ -16,6 +16,12 @@ public sealed class SceneDocument
 
     public List<MeshState>? Meshes { get; set; }
 
+    /// <summary>
+    /// Which of the loaded world's own meshes the scene has done without. Listed, rather than
+    /// implied by absence, because a hand-written scene mentions only the meshes it moves.
+    /// </summary>
+    public List<int>? Removed { get; set; }
+
     public List<LightState>? Lights { get; set; }
 
     public EnvironmentState? Environment { get; set; }
@@ -63,7 +69,10 @@ public sealed class ProjectionState
 
 public sealed class MeshState
 {
+    /// <summary>Its place in the world the scene names; -1 for a mesh only this scene has.</summary>
     public int Index { get; set; }
+
+    public string? Name { get; set; }
 
     public Vector3 Position { get; set; }
 
@@ -74,6 +83,17 @@ public sealed class MeshState
     public bool Visible { get; set; } = true;
 
     public float Opacity { get; set; } = 1f;
+
+    /// <summary>The mesh itself, when it was made or changed in the editor.</summary>
+    public GeometryState? Geometry { get; set; }
+
+    public MaterialState? Material { get; set; }
+
+    /// <summary>The mesh of the world this one shares a material with, images and all.</summary>
+    public int? MaterialOf { get; set; }
+
+    /// <summary>A mesh of the world hung from the same node.</summary>
+    public int? ParentOf { get; set; }
 }
 
 public sealed class LightState

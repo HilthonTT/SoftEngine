@@ -53,7 +53,10 @@ internal sealed class OutlinerView : ScrollableControl
 
     public event EventHandler<OutlinerItem>? ItemDoubleClicked;
 
+    /// <summary>The active row's tag, drawn brighter than the rest of the selection.</summary>
     public object? SelectedTag { get; private set; }
+
+    private HashSet<object> _selectedTags = new(ReferenceEqualityComparer.Instance);
 
     public IReadOnlyList<OutlinerItem> Items => _items;
 
@@ -64,13 +67,16 @@ internal sealed class OutlinerView : ScrollableControl
         Invalidate();
     }
 
-    public void Select(object? tag)
+    public void Select(object? tag, IEnumerable<object>? all = null)
     {
-        if (ReferenceEquals(SelectedTag, tag))
+        var tags = new HashSet<object>(all ?? [], ReferenceEqualityComparer.Instance);
+
+        if (ReferenceEquals(SelectedTag, tag) && tags.SetEquals(_selectedTags))
         {
             return;
         }
 
+        _selectedTags = tags;
         SelectedTag = tag;
 
         var index = IndexOf(tag);
@@ -233,7 +239,8 @@ internal sealed class OutlinerView : ScrollableControl
             }
 
             var item = _items[i];
-            var selected = item.Tag is not null && ReferenceEquals(item.Tag, SelectedTag);
+            var active = item.Tag is not null && ReferenceEquals(item.Tag, SelectedTag);
+            var selected = active || (item.Tag is not null && _selectedTags.Contains(item.Tag));
 
             var row = new Rectangle(0, y, width, RowHeight);
 
@@ -266,7 +273,7 @@ internal sealed class OutlinerView : ScrollableControl
 
             var dimmed = item.Visible == false;
             var textColor = dimmed ? Theme.TextDisabled
-                : selected ? (item.Tag is not null ? Theme.ActiveObject : Theme.TextPrimary)
+                : selected ? (active ? Theme.ActiveObject : Theme.TextPrimary)
                 : Theme.TextPrimary;
 
             var glyphColor = dimmed ? Theme.TextDisabled : item.GlyphColor ?? Theme.TextSecondary;

@@ -17,7 +17,7 @@ public partial class Panel3D
         Keys.X or Keys.Y or Keys.Z or Keys.G or Keys.R or Keys.Delete => true,
         Keys.NumPad0 or Keys.NumPad1 or Keys.NumPad2 or Keys.NumPad3 or Keys.NumPad4 => true,
         Keys.NumPad5 or Keys.NumPad6 or Keys.NumPad7 or Keys.NumPad8 or Keys.NumPad9 => true,
-        Keys.Home or Keys.Decimal => true,
+        Keys.Home or Keys.Decimal or Keys.PageUp or Keys.PageDown => true,
         _ => base.IsInputKey(keyData),
     };
 
@@ -25,7 +25,7 @@ public partial class Panel3D
     {
         base.OnKeyDown(e);
 
-        if (Transform is { IsActive: true })
+        if (IsToolRunning)
         {
             HandleTransformKey(e.KeyCode);
             e.Handled = true;
@@ -34,7 +34,12 @@ public partial class Panel3D
 
         if (e.KeyCode == Keys.Escape)
         {
-            ClearSelectedPixel();
+            if (EditSession is null)
+            {
+                ClearSelectedPixel();
+                ClearPick();
+            }
+
             return;
         }
 
@@ -48,6 +53,12 @@ public partial class Panel3D
         {
             ZoomActualSize();
             e.Handled = true;
+            return;
+        }
+
+        // In Edit Mode the letters belong to the modelling tools, and the camera to the mouse.
+        if (EditSession is not null && e.KeyCode is >= Keys.A and <= Keys.Z)
+        {
             return;
         }
 
@@ -77,35 +88,41 @@ public partial class Panel3D
             return true;
         }
 
-        if (shift || Picked?.Mesh is not { } mesh || Scene is null)
+        if (shift || Scene is null)
         {
             return false;
         }
 
-        switch (key)
+        var mode = key switch
         {
-            case Keys.G:
-                return BeginTransform(mesh, GizmoMode.Translate);
+            Keys.G => GizmoMode.Translate,
+            Keys.R => GizmoMode.Rotate,
+            Keys.S => GizmoMode.Scale,
+            _ => GizmoMode.Off,
+        };
 
-            case Keys.R:
-                return BeginTransform(mesh, GizmoMode.Rotate);
-
-            case Keys.S:
-                return BeginTransform(mesh, GizmoMode.Scale);
-
-            case Keys.X:
-            case Keys.Delete:
-                DeleteRequested?.Invoke(this, mesh);
-                return true;
-
-            default:
-                return false;
+        if (EditSession is { } session)
+        {
+            return mode != GizmoMode.Off && BeginTransform(session, mode);
         }
+
+        if (_selected.Count == 0)
+        {
+            return false;
+        }
+
+        if (key is Keys.X or Keys.Delete)
+        {
+            DeleteRequested?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+
+        return mode != GizmoMode.Off && BeginTransform(mode);
     }
 
     public event EventHandler<Point>? AddRequested;
 
-    public event EventHandler<IMesh>? DeleteRequested;
+    public event EventHandler? DeleteRequested;
 
     private void RequestAdd()
     {
@@ -127,55 +144,33 @@ public partial class Panel3D
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public ModalTransform? Transform { get; set; }
 
-    private bool BeginTransform(IMesh mesh, GizmoMode mode)
-    {
-        if (Transform is not { } transform || Scene is not { } scene)
-        {
-            return false;
-        }
-
-        var pixel = CursorSamplePixel();
-
-        if (!transform.Begin(scene, mesh, mode, pixel.X, pixel.Y))
-        {
-            return false;
-        }
-
-        SuspendCameraGestures(true);
-
-        _heldKeys.Clear();
-        _moveTimer.Enabled = false;
-
-        GizmoChanged?.Invoke(this, EventArgs.Empty);
-        Invalidate();
-
-        return true;
-    }
-
     private void HandleTransformKey(Keys key)
     {
-        if (Transform is not { IsActive: true } transform)
-        {
-            return;
-        }
-
         switch (key)
         {
             case Keys.Escape:
-                transform.Cancel();
-                EndTransform();
+                FinishRunningTool(keep: false);
                 return;
 
             case Keys.Return:
             case Keys.Space:
-                History?.Push(transform.Confirm());
-                EndTransform();
+                FinishRunningTool(keep: true);
+                return;
+
+            case Keys.Up when _cutting:
+            case Keys.PageUp when _cutting:
+                TurnTool(+1);
+                return;
+
+            case Keys.Down when _cutting:
+            case Keys.PageDown when _cutting:
+                TurnTool(-1);
                 return;
 
             case Keys.X:
             case Keys.Y:
             case Keys.Z:
-                transform.Constrain(key switch
+                Transform?.Constrain(key switch
                 {
                     Keys.X => GizmoAxis.X,
                     Keys.Y => GizmoAxis.Y,
@@ -206,17 +201,23 @@ public partial class Panel3D
 
     public void CancelTransform()
     {
-        if (Transform is not { IsActive: true } transform)
+        if (IsToolRunning)
         {
-            return;
+            FinishRunningTool(keep: false);
         }
+    }
 
-        transform.Cancel();
-        EndTransform();
+    private void TurnTool(int notches)
+    {
+        _tool?.Turn(notches);
+        AfterEdit();
     }
 
     private void EndTransform()
     {
+        _pendingEdit = null;
+        _pendingName = null;
+
         SuspendCameraGestures(false);
 
         GizmoChanged?.Invoke(this, EventArgs.Empty);
@@ -251,11 +252,7 @@ public partial class Panel3D
     {
         base.OnLostFocus(e);
 
-        if (Transform is { IsActive: true } transform)
-        {
-            transform.Cancel();
-            EndTransform();
-        }
+        CancelTransform();
 
         _heldKeys.Clear();
         _moveTimer.Enabled = false;
@@ -269,20 +266,27 @@ public partial class Panel3D
         _mouseDownAt = e.Location;
         _mouseDragged = false;
 
-        if (Transform is { IsActive: true } running)
+        if (_box != BoxSelect.Off)
         {
-            if (e.Button == MouseButtons.Left)
+            if (e.Button == MouseButtons.Left && _box == BoxSelect.Armed)
             {
-                History?.Push(running.Confirm());
+                _box = BoxSelect.Dragging;
+                _boxFrom = e.Location;
+                _boxTo = e.Location;
             }
             else
             {
-                running.Cancel();
+                _endedTransform = true;
+                EndBoxSelect();
             }
 
-            _endedTransform = true;
+            return;
+        }
 
-            EndTransform();
+        if (IsToolRunning)
+        {
+            _endedTransform = true;
+            FinishRunningTool(keep: e.Button == MouseButtons.Left);
             return;
         }
 
@@ -311,6 +315,19 @@ public partial class Panel3D
         if (Transform is { IsActive: true })
         {
             UpdateTransform();
+            return;
+        }
+
+        if (_tool is not null)
+        {
+            FollowTool(e.Location);
+            return;
+        }
+
+        if (_box != BoxSelect.Off)
+        {
+            _boxTo = e.Location;
+            Invalidate();
             return;
         }
 
@@ -348,6 +365,13 @@ public partial class Panel3D
             return;
         }
 
+        if (_box == BoxSelect.Dragging && e.Button == MouseButtons.Left)
+        {
+            SelectBox(Box, remove: ModifierKeys.HasFlag(Keys.Control));
+            EndBoxSelect();
+            return;
+        }
+
         if (e.Button == MouseButtons.Left && Gizmo is { IsDragging: true } gizmo)
         {
             History?.Push(gizmo.End());
@@ -359,9 +383,37 @@ public partial class Panel3D
             return;
         }
 
-        if (e.Button == MouseButtons.Left && !_mouseDragged)
+        if (e.Button != MouseButtons.Left || _mouseDragged)
         {
-            SelectPixel(ToBufferPixel(e.Location));
+            return;
+        }
+
+        if (EditSession is not null)
+        {
+            // The release after a double-click's second press belongs to the loop it chose.
+            if (_doubleClicked)
+            {
+                _doubleClicked = false;
+                return;
+            }
+
+            EditClick(e.Location, ModifierKeys.HasFlag(Keys.Shift), ModifierKeys.HasFlag(Keys.Alt));
+            return;
+        }
+
+        SelectPixel(ToBufferPixel(e.Location), ModifierKeys.HasFlag(Keys.Shift));
+    }
+
+    private bool _doubleClicked;
+
+    protected override void OnMouseDoubleClick(MouseEventArgs e)
+    {
+        base.OnMouseDoubleClick(e);
+
+        if (e.Button == MouseButtons.Left && EditSession is not null && !IsToolRunning && !_endedTransform)
+        {
+            _doubleClicked = true;
+            EditClick(e.Location, ModifierKeys.HasFlag(Keys.Shift), loop: true);
         }
     }
 
@@ -382,6 +434,12 @@ public partial class Panel3D
         if (e is HandledMouseEventArgs handled)
         {
             handled.Handled = true;
+        }
+
+        if (_cutting)
+        {
+            TurnTool(Math.Sign(e.Delta));
+            return;
         }
 
         // In fractions of a notch as they come: a touchpad or a free wheel sends many small ones,
@@ -484,20 +542,30 @@ public partial class Panel3D
             return;
         }
 
-        IReadOnlyList<IMesh> meshes = Picked?.Mesh is { } picked ? [picked] : [.. world.Meshes.Where(mesh => mesh.Visible)];
+        IReadOnlyList<IMesh> meshes = _selected.Count > 0 ? _selected : [.. world.Meshes.Where(mesh => mesh.Visible)];
 
         var low = new Vector3(float.PositiveInfinity);
         var high = new Vector3(float.NegativeInfinity);
 
-        foreach (var mesh in meshes)
+        void Include(IEnumerable<Vector3> vertices, Matrix4x4 matrix)
         {
-            var matrix = mesh.WorldMatrix;
-
-            foreach (var vertex in mesh.Vertices)
+            foreach (var vertex in vertices)
             {
                 var at = Vector3.Transform(vertex, matrix);
                 low = Vector3.Min(low, at);
                 high = Vector3.Max(high, at);
+            }
+        }
+
+        if (EditSession is { Selection.IsEmpty: false } session)
+        {
+            Include(session.Selection.Vertices.Select(v => session.Cage.Vertices[v]), session.WorldMatrix);
+        }
+        else
+        {
+            foreach (var mesh in meshes)
+            {
+                Include(mesh.Vertices, mesh.WorldMatrix);
             }
         }
 
@@ -506,7 +574,9 @@ public partial class Panel3D
             return;
         }
 
-        camera.Frame((low + high) / 2f, Vector3.Distance(low, high) / 2f);
+        // One vertex has no size to fit; keep the distance and only centre on it.
+        var radius = Vector3.Distance(low, high) / 2f;
+        camera.Frame((low + high) / 2f, radius > 0f ? radius : camera.Distance * MathF.Sin(camera.FieldOfView / 2f) / 1.1f);
         ZoomChanged?.Invoke(this, EventArgs.Empty);
         Invalidate();
     }
@@ -525,6 +595,7 @@ public partial class Panel3D
             case Keys.NumPad7: LookAlong(control ? AxisView.Bottom : AxisView.Top); return true;
             case Keys.NumPad9: FlipView(); return true;
             case Keys.Decimal: FrameSelected(); return true;
+            case Keys.NumPad5: ToggleParallelView(); return true;
 
             case Keys.NumPad4: RotateAroundWorldAxis(Vector3.UnitY, RotationStep); return true;
             case Keys.NumPad6: RotateAroundWorldAxis(Vector3.UnitY, -RotationStep); return true;

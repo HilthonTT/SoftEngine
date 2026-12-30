@@ -10,6 +10,8 @@
     * Window shots - the whole editor, captured from the screen once a scene has loaded. These
       are what README.md shows the application with.
 
+    And one animation, modelling.gif, drawn by modelling.cs and put together by ffmpeg.
+
     The viewer runs against a throwaway settings file (SOFTENGINE_VIEWER_SETTINGS), so the
     screenshots start from defaults - the CPU rasterizer, the default layout - and leave your
     own recent files, window placement and render engine alone.
@@ -106,11 +108,34 @@ foreach ($render in $renders) {
     if ($process.ExitCode -ne 0) { throw "$($render.Name) failed with exit code $($process.ExitCode)." }
 }
 
+# The modelling animation: frames from modelling.cs, put together by ffmpeg.
+if (Test-Wanted 'modelling') {
+    if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw 'modelling.gif needs ffmpeg on the PATH.' }
+
+    Write-Host 'frames  modelling'
+    $frames = Join-Path ([IO.Path]::GetTempPath()) "softengine-frames-$PID"
+    New-Item -ItemType Directory -Force $frames | Out-Null
+
+    try {
+        dotnet run -c Release (Join-Path $here 'modelling.cs') -- $frames (Join-Path $scenes 'modelling.scene.json') | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw 'modelling.cs failed.' }
+
+        ffmpeg -y -loglevel error -framerate 20 -i (Join-Path $frames '%04d.png') `
+            -vf 'split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=4' `
+            (Join-Path $here 'modelling.gif')
+        if ($LASTEXITCODE -ne 0) { throw 'ffmpeg failed.' }
+    }
+    finally {
+        Remove-Item -Recurse -Force $frames
+    }
+}
+
 # Window shots: name, scene (or none for the default world), extra arguments, and how long to
 # let the scene settle - the Rendering workspace path-traces, which refines for a while.
 $windows = @(
     @{ Name = 'skull';              Scene = 'skull';       Args = @();                                   Wait = 8 },
     @{ Name = 'elephant';           Scene = 'elephant';    Args = @('--select', '0');                    Wait = 12 },
+    @{ Name = 'edit-mode';          Scene = 'modelling';   Args = @('--edit', '--tab', 'Modifiers');     Wait = 6 },
     @{ Name = 'parrot';             Scene = 'parrot';      Args = @('--workspace', 'Shading');           Wait = 10 },
     @{ Name = 'workspace-debugging'; Scene = 'shadows';    Args = @('--workspace', 'Debugging');         Wait = 10 },
     @{ Name = 'workspace-rendering'; Scene = 'pbr-spheres'; Args = @('--workspace', 'Rendering');        Wait = 30 }

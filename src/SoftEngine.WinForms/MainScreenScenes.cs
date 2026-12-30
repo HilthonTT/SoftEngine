@@ -1,3 +1,4 @@
+using SoftEngine.Core.Geometry;
 using SoftEngine.Core.Pipeline.Debugging;
 using SoftEngine.Core.Rasterization;
 using SoftEngine.Core.Rasterization.Painters;
@@ -37,7 +38,10 @@ public sealed partial class MainScreen
 
         try
         {
-            var document = SceneSerializer.Capture(scene, panel3D1.RendererSettings, panel3D1.PostProcess);
+            // A tool part way through is showing a shape nobody has settled on.
+            panel3D1.CancelTransform();
+
+            var document = SceneSerializer.Capture(scene, panel3D1.RendererSettings, panel3D1.PostProcess, _loadedMeshes);
 
             DescribeFrontEnd(document);
 
@@ -51,6 +55,40 @@ public sealed partial class MainScreen
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             MessageBox.Show(this, $"Failed to save the scene:\n{exception.Message}", "Save scene",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void ExportObj()
+    {
+        if (panel3D1.Scene?.World is not { } world)
+        {
+            return;
+        }
+
+        panel3D1.CancelTransform();
+
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Export OBJ",
+            Filter = "Wavefront OBJ (*.obj)|*.obj",
+            DefaultExt = "obj",
+            FileName = $"{Path.GetFileNameWithoutExtension(_modelPath ?? _currentDemoId)}.obj",
+        };
+
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        try
+        {
+            ObjExporter.Save(dialog.FileName, world.Meshes.Where(mesh => mesh.Visible), OutlinerName);
+            Notify($"Exported {Path.GetFileName(dialog.FileName)}.");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, $"Failed to export:\n{exception.Message}", "Export OBJ",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -119,7 +157,12 @@ public sealed partial class MainScreen
 
         if (document.World is { Demo: { Length: > 0 } demo })
         {
-            await PrepareWorldAsync(demo);
+            // Its meshes are numbered in a world that is not there: applied to this one, they would
+            // move and delete whatever happens to have the same numbers.
+            if (!await PrepareWorldAsync(demo))
+            {
+                return;
+            }
         }
         else if (document.World is { File: { Length: > 0 } named })
         {
@@ -130,10 +173,16 @@ public sealed partial class MainScreen
                 MessageBox.Show(this,
                     $"The scene refers to a model that is not there:\n{file}\n\nEverything else in it will still be applied.",
                     "Open scene", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
+                document.Meshes = null;
+                document.Removed = null;
             }
             else
             {
-                await PrepareWorldFromFileAsync(file);
+                if (!await PrepareWorldFromFileAsync(file))
+                {
+                    return;
+                }
             }
         }
 
@@ -153,7 +202,16 @@ public sealed partial class MainScreen
             }
         }
 
-        ApplyScene(document);
+        try
+        {
+            ApplyScene(document);
+        }
+        catch (JsonException exception)
+        {
+            MessageBox.Show(this, $"The scene could not be applied: {exception.Message}.", "Open scene",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
 
         _scenePath = path;
         lblCurrentModel.Text = Path.GetFileName(path);
@@ -189,6 +247,9 @@ public sealed partial class MainScreen
         {
             return;
         }
+
+        LeaveEditMode();
+        panel3D1.LeaveParallelView();
 
         _applyingScene = true;
 

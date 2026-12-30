@@ -159,6 +159,26 @@ public sealed class TransformGizmo
 
                 var delta = GizmoMath.Wrap(angle - _grabParameter);
 
+                // The rings are drawn about the world's axes. Adding to one Euler angle turns about
+                // that axis only while the other two are zero.
+                var others = ActiveAxis switch
+                {
+                    GizmoAxis.X => (_startState.Yaw, _startState.Roll),
+                    GizmoAxis.Y => (_startState.Pitch, _startState.Roll),
+                    _ => (_startState.Pitch, _startState.Yaw),
+                };
+
+                var local = GizmoMath.ToLocal(target, direction);
+
+                if ((others != (0f, 0f) || target.Parent is not null) && local.LengthSquared() > 1e-12f)
+                {
+                    var start = new Rotation3D(_startState.Pitch, _startState.Yaw, _startState.Roll).ToQuaternion();
+                    var turn = Quaternion.CreateFromAxisAngle(Vector3.Normalize(local), Snap.Round(delta, Snap.RotateStep));
+
+                    target.Rotation = Rotation3D.FromQuaternion(Quaternion.Concatenate(start, turn));
+                    break;
+                }
+
                 target.Rotation = ActiveAxis switch
                 {
                     GizmoAxis.X => new Rotation3D(Turn(_startState.Pitch, delta), _startState.Yaw, _startState.Roll),

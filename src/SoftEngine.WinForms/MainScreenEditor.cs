@@ -9,6 +9,7 @@ using SoftEngine.Core.Scenes.Lights;
 using SoftEngine.WinForms.Cameras;
 using SoftEngine.WinForms.Controls;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace SoftEngine.WinForms;
 
@@ -20,7 +21,7 @@ namespace SoftEngine.WinForms;
 public sealed partial class MainScreen
 {
     private const string DefaultHints =
-        "LMB  Select · Orbit     RMB  Pan     Wheel  Zoom     Shift+A  Add     G R S  Transform     X  Delete     Space  Play";
+        "LMB  Select   MMB  Orbit   Tab  Edit Mode   Shift+A  Add   G R S  Transform   X  Delete   Shift+MMB  Pan   Wheel  Zoom";
 
     private enum ShadingMode
     {
@@ -40,7 +41,7 @@ public sealed partial class MainScreen
 
     private bool _playingBeforeScrub;
 
-    private (IWorld? World, int Meshes, int Lights, int Visible) _outlinerSignature;
+    private int _outlinerSignature;
 
     private readonly Dictionary<IMesh, string> _meshNames = new(ReferenceEqualityComparer.Instance);
 
@@ -55,6 +56,7 @@ public sealed partial class MainScreen
         InitializeToolShelf();
         InitializeViewportMenus();
         InitializeOutliner();
+        InitializeSurface();
         InitializeObjectProperties();
         InitializeTimeline();
 
@@ -68,8 +70,7 @@ public sealed partial class MainScreen
     private void PollEditor()
     {
         var world = panel3D1.Scene?.World;
-        var signature = (world, world?.Meshes.Count ?? 0, world?.Lights.Count ?? 0,
-            world?.Meshes.Count(mesh => mesh.Visible) ?? 0);
+        var signature = OutlinerSignature(world);
 
         if (signature != _outlinerSignature)
         {
@@ -79,7 +80,27 @@ public sealed partial class MainScreen
         }
 
         UpdateObjectPanel();
+        UpdateMaterialPanel();
+        UpdateModifierPanel();
         UpdateTimeline();
+    }
+
+    /// <summary>Everything a row of the outliner shows, so that a change to any of it is noticed.</summary>
+    private static int OutlinerSignature(IWorld? world)
+    {
+        var signature = new HashCode();
+        signature.Add(world is null ? 0 : RuntimeHelpers.GetHashCode(world));
+        signature.Add(world?.Lights.Count ?? 0);
+
+        foreach (var mesh in world?.Meshes ?? [])
+        {
+            signature.Add(RuntimeHelpers.GetHashCode(mesh));
+            signature.Add(mesh.Visible);
+            signature.Add(mesh.Triangles.Length);
+            signature.Add((mesh as Mesh)?.Name);
+        }
+
+        return signature.ToHashCode();
     }
 
     #region Shading switch
@@ -254,43 +275,35 @@ public sealed partial class MainScreen
     {
         var view = new ToolStripMenuItem("View");
 
-        ToolStripMenuItem Do(string text, string keys, Action action)
-        {
-            var item = new ToolStripMenuItem(text) { ShortcutKeyDisplayString = keys };
-            item.Click += (s, e) =>
-            {
-                action();
-                panel3D1.Focus();
-            };
-            return item;
-        }
-
         var viewpoint = new ToolStripMenuItem("Viewpoint");
         viewpoint.DropDownItems.AddRange([
-            Do("Front", "Numpad 1", () => panel3D1.LookAlong(AxisView.Front)),
-            Do("Back", "Ctrl+Numpad 1", () => panel3D1.LookAlong(AxisView.Back)),
-            Do("Right", "Numpad 3", () => panel3D1.LookAlong(AxisView.Right)),
-            Do("Left", "Ctrl+Numpad 3", () => panel3D1.LookAlong(AxisView.Left)),
-            Do("Top", "Numpad 7", () => panel3D1.LookAlong(AxisView.Top)),
-            Do("Bottom", "Ctrl+Numpad 7", () => panel3D1.LookAlong(AxisView.Bottom)),
+            MenuCommand("Front", "Numpad 1", () => panel3D1.LookAlong(AxisView.Front)),
+            MenuCommand("Back", "Ctrl+Numpad 1", () => panel3D1.LookAlong(AxisView.Back)),
+            MenuCommand("Right", "Numpad 3", () => panel3D1.LookAlong(AxisView.Right)),
+            MenuCommand("Left", "Ctrl+Numpad 3", () => panel3D1.LookAlong(AxisView.Left)),
+            MenuCommand("Top", "Numpad 7", () => panel3D1.LookAlong(AxisView.Top)),
+            MenuCommand("Bottom", "Ctrl+Numpad 7", () => panel3D1.LookAlong(AxisView.Bottom)),
         ]);
 
         view.DropDownItems.AddRange([
-            Do("Toolbar", "T", () => mnuToggleToolShelf.Checked = !mnuToggleToolShelf.Checked),
-            Do("Sidebar", "N", () => mnuToggleSidebar.Checked = !mnuToggleSidebar.Checked),
+            MenuCommand("Toolbar", "T", () => mnuToggleToolShelf.Checked = !mnuToggleToolShelf.Checked),
+            MenuCommand("Sidebar", "N", () => mnuToggleSidebar.Checked = !mnuToggleSidebar.Checked),
             new ToolStripSeparator(),
-            Do("Frame All", "Home", panel3D1.ZoomActualSize),
+            MenuCommand("Frame All", "Home", panel3D1.ZoomActualSize),
+            MenuCommand("Frame Selected", "Numpad .", panel3D1.FrameSelected),
+            MenuCommand("Perspective/Orthographic", "Numpad 5", panel3D1.ToggleParallelView),
             viewpoint,
             new ToolStripSeparator(),
-            Do("Toggle Maximize Area", "Ctrl+Space", () => mnuFocusViewport.Checked = !mnuFocusViewport.Checked),
+            MenuCommand("Toggle Maximize Area", "Ctrl+Space", () => mnuFocusViewport.Checked = !mnuFocusViewport.Checked),
         ]);
 
         var select = new ToolStripMenuItem("Select");
         select.DropDownItems.AddRange([
-            Do("None", "Esc", panel3D1.ClearPick),
+            MenuCommand("All", "Ctrl+A", SelectAllObjects),
+            MenuCommand("None", "Esc", panel3D1.ClearPick),
             new ToolStripSeparator(),
-            Do("Next Object", "Tab", () => CycleSelection(+1)),
-            Do("Previous Object", "Shift+Tab", () => CycleSelection(-1)),
+            MenuCommand("Next Object", "Ctrl+Tab", () => CycleSelection(+1)),
+            MenuCommand("Previous Object", "Ctrl+Shift+Tab", () => CycleSelection(-1)),
         ]);
 
         var add = new ToolStripMenuItem("Add");
@@ -301,32 +314,41 @@ public sealed partial class MainScreen
         var objectMenu = new ToolStripMenuItem("Object");
         var transform = new ToolStripMenuItem("Transform");
         transform.DropDownItems.AddRange([
-            Do("Move Tool", "", () => SelectTool(GizmoMode.Translate)),
-            Do("Rotate Tool", "", () => SelectTool(GizmoMode.Rotate)),
-            Do("Scale Tool", "", () => SelectTool(GizmoMode.Scale)),
+            MenuCommand("Move Tool", "", () => SelectTool(GizmoMode.Translate)),
+            MenuCommand("Rotate Tool", "", () => SelectTool(GizmoMode.Rotate)),
+            MenuCommand("Scale Tool", "", () => SelectTool(GizmoMode.Scale)),
         ]);
 
         var clear = new ToolStripMenuItem("Clear");
         clear.DropDownItems.AddRange([
-            Do("Location", "Alt+G", () => ClearTransform(TransformPart.Location)),
-            Do("Rotation", "Alt+R", () => ClearTransform(TransformPart.Rotation)),
-            Do("Scale", "Alt+S", () => ClearTransform(TransformPart.Scale)),
+            MenuCommand("Location", "Alt+G", () => ClearTransform(TransformPart.Location)),
+            MenuCommand("Rotation", "Alt+R", () => ClearTransform(TransformPart.Rotation)),
+            MenuCommand("Scale", "Alt+S", () => ClearTransform(TransformPart.Scale)),
         ]);
 
         var visibility = new ToolStripMenuItem("Show/Hide");
         visibility.DropDownItems.AddRange([
-            Do("Hide Selected", "H", HideSelected),
-            Do("Show Hidden", "Alt+H", ShowAllHidden),
+            MenuCommand("Hide Selected", "H", HideSelected),
+            MenuCommand("Show Hidden", "Alt+H", ShowAllHidden),
         ]);
 
         objectMenu.DropDownItems.AddRange([
             transform, clear,
-            new ToolStripSeparator(), Do("Snap", "Ctrl+G", () => ApplySnapping(!_gizmo.Snap.Enabled)),
+            new ToolStripSeparator(), MenuCommand("Snap", "Ctrl+G", () => ApplySnapping(!_gizmo.Snap.Enabled)),
+            new ToolStripSeparator(),
+            MenuCommand("Duplicate", "Shift+D", DuplicateObjects),
+            MenuCommand("Join", "Ctrl+J", JoinObjects),
+            MenuCommand("Shade Smooth", "", () => SetSmooth(true)),
+            MenuCommand("Shade Flat", "", () => SetSmooth(false)),
             new ToolStripSeparator(), visibility,
-            new ToolStripSeparator(), Do("Delete", "X", DeleteSelected),
+            new ToolStripSeparator(), MenuCommand("Delete", "X", DeleteObjects),
         ]);
 
-        viewportMenu.Items.AddRange([view, select, add, objectMenu]);
+        _objectMenus = [select, add, objectMenu];
+        _editMenus = BuildEditMenus();
+
+        viewportMenu.Items.AddRange([view, .. _objectMenus, .. _editMenus]);
+        UpdateModeControls();
 
         foreach (var item in viewportMenu.Items.OfType<ToolStripMenuItem>())
         {
@@ -345,72 +367,45 @@ public sealed partial class MainScreen
     /// <summary>Alt+G, Alt+R, Alt+S: put one part of the selected mesh's transform back to rest, undoably.</summary>
     private void ClearTransform(TransformPart part)
     {
-        if (panel3D1.Picked?.Mesh is not { } mesh)
+        var edits = new List<IEditCommand?>();
+
+        foreach (var mesh in panel3D1.SelectedMeshes)
         {
-            return;
+            var before = TransformState.Of(mesh);
+
+            switch (part)
+            {
+                case TransformPart.Location:
+                    mesh.Position = Vector3.Zero;
+                    break;
+
+                case TransformPart.Rotation:
+                    mesh.Rotation = new Rotation3D(0, 0, 0);
+                    break;
+
+                case TransformPart.Scale:
+                    mesh.Scale = Vector3.One;
+                    break;
+            }
+
+            edits.Add(TransformEdit.Between(mesh, before, $"Clear {part}"));
         }
 
-        var before = TransformState.Of(mesh);
-
-        switch (part)
-        {
-            case TransformPart.Location:
-                mesh.Position = Vector3.Zero;
-                break;
-
-            case TransformPart.Rotation:
-                mesh.Rotation = new Rotation3D(0, 0, 0);
-                break;
-
-            case TransformPart.Scale:
-                mesh.Scale = Vector3.One;
-                break;
-        }
-
-        _history.Push(TransformEdit.Between(mesh, before, $"Clear {part}"));
+        _history.Push(CompositeEdit.Combine(edits, $"Clear {part}"));
 
         panel3D1.Invalidate();
         UpdateStatus();
     }
 
-    private void HideSelected()
-    {
-        if (panel3D1.Picked?.Mesh is Mesh mesh)
-        {
-            mesh.Visible = false;
-            panel3D1.ClearPick();
-            OnVisibilityChanged();
-        }
-    }
+    private void HideSelected() => SetVisible(panel3D1.SelectedMeshes.OfType<Mesh>(), false, "Hide");
 
-    private void ShowAllHidden()
-    {
-        if (panel3D1.Scene?.World is not { } world)
-        {
-            return;
-        }
-
-        foreach (var mesh in world.Meshes.OfType<Mesh>())
-        {
-            mesh.Visible = true;
-        }
-
-        OnVisibilityChanged();
-    }
+    private void ShowAllHidden() => SetVisible(panel3D1.Scene?.World?.Meshes.OfType<Mesh>() ?? [], true, "Show Hidden");
 
     private void OnVisibilityChanged()
     {
         panel3D1.ResetTemporalHistory();
         panel3D1.Invalidate();
         PollEditor();
-    }
-
-    private void DeleteSelected()
-    {
-        if (panel3D1.Picked?.Mesh is { } mesh)
-        {
-            DeleteMesh(mesh);
-        }
     }
 
     private void CycleSelection(int direction)
@@ -443,10 +438,27 @@ public sealed partial class MainScreen
     {
         outliner.ItemActivated += (s, item) =>
         {
-            if (item.Tag is IMesh mesh)
+            if (item.Tag is not IMesh mesh)
+            {
+                return;
+            }
+
+            if (!ReferenceEquals(Session?.Mesh, mesh))
+            {
+                LeaveEditMode();
+            }
+
+            if (Session is null && (ModifierKeys & (Keys.Shift | Keys.Control)) != 0)
+            {
+                panel3D1.ToggleMesh(mesh);
+            }
+            else if (Session is null)
             {
                 panel3D1.SelectMesh(mesh);
             }
+
+            // The list picks out what was clicked, which with Shift may be what was just let go of.
+            outliner.Select(panel3D1.Picked?.Mesh, panel3D1.SelectedMeshes);
         };
 
         outliner.ItemDoubleClicked += (s, item) =>
@@ -464,14 +476,7 @@ public sealed partial class MainScreen
                 return;
             }
 
-            mesh.Visible = !mesh.Visible;
-
-            if (!mesh.Visible && ReferenceEquals(panel3D1.Picked?.Mesh, mesh))
-            {
-                panel3D1.ClearPick();
-            }
-
-            OnVisibilityChanged();
+            SetVisible([mesh], !mesh.Visible, mesh.Visible ? "Hide" : "Show");
         };
 
         objectTablePanel.ActiveChanged += (s, e) => PollEditor();
@@ -483,6 +488,11 @@ public sealed partial class MainScreen
 
     private static string BaseName(IMesh mesh)
     {
+        if (mesh is Mesh { Name: { Length: > 0 } given })
+        {
+            return given;
+        }
+
         if (mesh.Parent is { Name.Length: > 0 } node)
         {
             return node.Name;
@@ -560,7 +570,7 @@ public sealed partial class MainScreen
         }
 
         outliner.SetItems(items);
-        outliner.Select(panel3D1.Picked?.Mesh);
+        outliner.Select(panel3D1.Picked?.Mesh, panel3D1.SelectedMeshes);
 
         static string Numbered(string name, Dictionary<string, int> seen)
         {
@@ -574,8 +584,10 @@ public sealed partial class MainScreen
     private void SyncSelection()
     {
         CancelFieldTyping();
-        outliner.Select(panel3D1.Picked?.Mesh);
+        outliner.Select(panel3D1.Picked?.Mesh, panel3D1.SelectedMeshes);
         UpdateObjectPanel();
+        UpdateMaterialPanel();
+        UpdateModifierPanel();
         UpdateEditorStatus();
     }
 
@@ -603,8 +615,7 @@ public sealed partial class MainScreen
                 return;
             }
 
-            mesh.Visible = chkObjectVisible.Checked;
-            OnVisibilityChanged();
+            SetVisible([mesh], chkObjectVisible.Checked, chkObjectVisible.Checked ? "Show" : "Hide");
         };
 
         UpdateObjectPanel();
@@ -693,7 +704,9 @@ public sealed partial class MainScreen
 
         try
         {
-            var name = $"{OutlinerName(mesh)}   ·   {mesh.GetType().Name}, {mesh.Vertices.Length:N0} verts, {mesh.Triangles.Length:N0} tris";
+            UpdateName();
+
+            var name = $"{mesh.GetType().Name}, {mesh.Vertices.Length:N0} verts, {mesh.Triangles.Length:N0} tris";
 
             if (lblObjectName.Text != name)
             {
@@ -849,7 +862,16 @@ public sealed partial class MainScreen
         var triangles = visible.Sum(mesh => (long)mesh.Triangles.Length);
 
         var active = panel3D1.Picked?.Mesh is { } mesh ? $"{OutlinerName(mesh)}  |  " : string.Empty;
-        var selected = panel3D1.Picked is null ? 0 : 1;
+        var selected = panel3D1.SelectedMeshes.Count;
+
+        if (Session is { } session)
+        {
+            var (cage, chosen) = (session.Cage, session.Selection);
+
+            lblSceneStats.Text =
+                $"{active}Verts {chosen.Vertices.Count:N0}/{cage.Vertices.Length:N0}  |  Edges {chosen.Edges.Count:N0}/{cage.Topology.Edges.Count:N0}  |  Faces {chosen.Faces.Count:N0}/{cage.Faces.Length:N0}";
+            return;
+        }
 
         lblSceneStats.Text =
             $"{active}Objects {selected}/{world.Meshes.Count}  |  Verts {vertices:N0}  |  Tris {triangles:N0}";
@@ -861,7 +883,7 @@ public sealed partial class MainScreen
     /// </summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        if (panel3D1.Focused && !_transform.IsActive && HandleEditorKey(keyData))
+        if (panel3D1.Focused && !panel3D1.IsToolRunning && HandleEditorKey(keyData))
         {
             return true;
         }
@@ -883,8 +905,13 @@ public sealed partial class MainScreen
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
-    private bool HandleEditorKey(Keys keyData)
+    internal bool HandleEditorKey(Keys keyData)
     {
+        if (Session is null ? HandleObjectModeKey(keyData) : HandleEditModeKey(keyData))
+        {
+            return true;
+        }
+
         switch (keyData)
         {
             case Keys.Space:
@@ -925,14 +952,6 @@ public sealed partial class MainScreen
 
             case Keys.Alt | Keys.S:
                 ClearTransform(TransformPart.Scale);
-                return true;
-
-            case Keys.Tab:
-                CycleSelection(+1);
-                return true;
-
-            case Keys.Shift | Keys.Tab:
-                CycleSelection(-1);
                 return true;
 
             default:

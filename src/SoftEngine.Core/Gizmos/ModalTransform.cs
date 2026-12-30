@@ -3,7 +3,6 @@ using SoftEngine.Core.Geometry;
 using SoftEngine.Core.Modeling;
 using SoftEngine.Core.Picking;
 using SoftEngine.Core.Scenes;
-using System.Globalization;
 using System.Numerics;
 
 namespace SoftEngine.Core.Gizmos;
@@ -19,7 +18,7 @@ public sealed class ModalTransform
     private Matrix4x4 _toLocal;
 
     private Ray _ray;
-    private string _typed = string.Empty;
+    private readonly TypedNumber _typed = new();
     private Vector3? _along;
     private Vector3 _moved;
     private Vector3 _stretched = Vector3.One;
@@ -38,7 +37,7 @@ public sealed class ModalTransform
     public IMesh? Target { get; private set; }
 
     /// <summary>The number typed so far, which stands in for the cursor; empty while it is in charge.</summary>
-    public string Typed => _typed;
+    public string Typed => _typed.Text;
 
     public GizmoMode Mode { get; private set; } = GizmoMode.Off;
 
@@ -151,15 +150,7 @@ public sealed class ModalTransform
             return false;
         }
 
-        if (character == '-')
-        {
-            _typed = _typed.StartsWith('-') ? _typed[1..] : "-" + _typed;
-        }
-        else if (char.IsAsciiDigit(character) || (character == '.' && !_typed.Contains('.')))
-        {
-            _typed += character;
-        }
-        else
+        if (!_typed.Type(character))
         {
             return false;
         }
@@ -170,17 +161,14 @@ public sealed class ModalTransform
 
     public void Backspace()
     {
-        if (IsActive && _typed.Length > 0)
+        if (IsActive && _typed.Text.Length > 0)
         {
-            _typed = _typed[..^1];
+            _typed.Backspace();
             Solve();
         }
     }
 
-    private float? Number =>
-        float.TryParse(_typed, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && float.IsFinite(number)
-            ? number
-            : null;
+    private float? Number => _typed.Value;
 
     public void Constrain(GizmoAxis axis)
     {
@@ -499,7 +487,7 @@ public sealed class ModalTransform
         }
 
         var along = Axis != GizmoAxis.None ? Axis.ToString() : _along is null ? "view" : "normal";
-        var typed = _typed.Length > 0 ? $"   [{_typed}]" : string.Empty;
+        var typed = _typed.Text.Length > 0 ? $"   [{_typed.Text}]" : string.Empty;
         var alone = _targets.Length == 1;
 
         return Mode switch
@@ -523,7 +511,7 @@ public sealed class ModalTransform
         _session = null;
         _cage = null;
         _along = null;
-        _typed = string.Empty;
+        _typed.Clear();
         _turned = 0f;
         _moved = Vector3.Zero;
         _stretched = Vector3.One;

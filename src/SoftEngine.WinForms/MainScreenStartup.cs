@@ -1,3 +1,4 @@
+using SoftEngine.Core.Modeling;
 using SoftEngine.Gpu;
 
 namespace SoftEngine.WinForms;
@@ -42,6 +43,22 @@ public sealed partial class MainScreen
         {
             panel3D1.SelectMesh(world.Meshes[index]);
             properties.Select("Object");
+        }
+
+        if (_arguments.Edit && panel3D1.Scene?.World is { Meshes.Count: > 0 } editable)
+        {
+            if (panel3D1.Picked is null)
+            {
+                panel3D1.SelectMesh(editable.Meshes[0]);
+            }
+
+            EnterEditMode();
+            ChangeSelection((_, was) => MeshSelection.None(was.Mode));
+        }
+
+        if (_arguments.Tab is { } tab)
+        {
+            properties.Select(tab);
         }
 
         // Loading can bring the sidebar or the debugger's panels in; size once more after it.

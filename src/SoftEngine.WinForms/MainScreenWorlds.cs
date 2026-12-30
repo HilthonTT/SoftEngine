@@ -22,7 +22,7 @@ public sealed partial class MainScreen
     // What is being shown is only recorded once the load has succeeded. A load refused because
     // another is running, or one that fails, must leave the scene file, the screenshot name and
     // the recent-files list describing the world still on screen.
-    private Task PrepareWorldAsync(string id)
+    private Task<bool> PrepareWorldAsync(string id)
     {
         string label = Demos.FirstOrDefault(demo => demo.Id == id)?.Display ?? id;
 
@@ -33,7 +33,7 @@ public sealed partial class MainScreen
         });
     }
 
-    private Task PrepareWorldFromFileAsync(string path)
+    private Task<bool> PrepareWorldFromFileAsync(string path)
     {
         return PrepareWorldCoreAsync(progress => DemoCatalog.BuildWorldFromFile(path, progress), Path.GetFileName(path), () =>
         {
@@ -46,11 +46,15 @@ public sealed partial class MainScreen
 
     private bool _loading;
 
-    private async Task PrepareWorldCoreAsync(Func<IProgress<float>?, WorldSetup> build, string label, Action loaded)
+    /// <summary>The world's meshes as they were loaded, which is what a saved scene counts from.</summary>
+    private IReadOnlyList<IMesh> _loadedMeshes = [];
+
+    /// <returns>Whether the world on screen is now the one asked for.</returns>
+    private async Task<bool> PrepareWorldCoreAsync(Func<IProgress<float>?, WorldSetup> build, string label, Action loaded)
     {
         if (_loading)
         {
-            return;
+            return false;
         }
 
         _loading = true;
@@ -70,6 +74,9 @@ public sealed partial class MainScreen
                 prgLoading.Value = Math.Clamp((int)(f * prgLoading.Maximum), 0, prgLoading.Maximum));
 
             var setup = await Task.Run(() => build(progress));
+
+            LeaveEditMode();
+            panel3D1.LeaveParallelView();
 
             if (panel3D1.Scene?.Camera is ArcBallCamera arcBall)
             {
@@ -96,6 +103,7 @@ public sealed partial class MainScreen
             panel3D1.ClearPick();
 
             panel3D1.Scene?.World = setup.World;
+            _loadedMeshes = [.. setup.World.Meshes];
 
             loaded();
 
@@ -106,11 +114,15 @@ public sealed partial class MainScreen
             panel3D1.SyncAnimationTimer();
 
             lblCurrentModel.Text = label;
+
+            return true;
         }
         catch (Exception ex)
         {
             MessageBox.Show(this, $"Failed to load '{label}': {ex.Message}", "Load error",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
+
+            return false;
         }
         finally
         {

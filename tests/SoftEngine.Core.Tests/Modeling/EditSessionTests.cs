@@ -188,4 +188,56 @@ public class EditSessionTests
 
         Assert.Equal(8f, Shapes.Volume(new EditMesh(at, faces)), 3);
     }
+
+    [Fact]
+    public void AModalTool_WorksFromWhereItBegan_NotFromItsLastResult()
+    {
+        var session = new EditSession(new Box(2f, 2f, 2f));
+        session.Select(Shapes.Top(session.Cage));
+
+        var tool = ModalMeshTool.Distance(session, "Inset", 0.01f, MeshOperators.Inset);
+        tool.Drag(10f);
+        tool.Drag(50f);
+        Assert.Equal(0.5f, tool.Amount, 5);
+
+        tool.Type(',');
+        tool.Type('2');
+        tool.Type('5');
+        Assert.Equal(0.25f, tool.Amount, 5);
+        Assert.Equal(10, session.Cage.Faces.Length);
+
+        tool.Backspace();
+        Assert.Equal(0.2f, tool.Amount, 5);
+        Assert.NotNull(tool.Confirm());
+    }
+
+    [Fact]
+    public void AModalCount_StaysWithinReason()
+    {
+        var session = new EditSession(new Box(2f, 2f, 2f));
+        var edge = session.Cage.Topology.Edges[0];
+        var tool = ModalMeshTool.Count(session, "Loop Cut", (cage, _, cuts) => MeshOperators.LoopCut(cage, edge, cuts));
+
+        tool.Turn(-5);
+        Assert.Equal(1f, tool.Amount);
+
+        foreach (var digit in "99999999999")
+        {
+            tool.Type(digit);
+        }
+
+        Assert.Equal(ModalMeshTool.MaxCount, (int)tool.Amount);
+        tool.Cancel();
+        Assert.Equal(6, session.Cage.Faces.Length);
+    }
+
+    [Fact]
+    public void Append_AMirroredMesh_KeepsItsOutside()
+    {
+        var box = Shapes.Box();
+        var edit = MeshOperators.Append(EditMesh.Empty, box, Matrix4x4.CreateScale(-1f, 1f, 1f), SelectMode.Face);
+
+        Assert.Equal(8f, Shapes.Volume(edit.Mesh), 3);
+        Assert.Equal(6, edit.Selection.Faces.Count);
+    }
 }

@@ -39,6 +39,11 @@ internal enum Glyph
     Properties,
     Timeline,
     Mouse,
+    Vertices,
+    Edges,
+    Faces,
+    XRay,
+    Modifier,
 }
 
 /// <summary>
@@ -177,6 +182,34 @@ internal static class GlyphPainter
                 g.DrawBezier(pen, P(0.5f, 0.12f), P(0.25f, 0.35f), P(0.25f, 0.65f), P(0.5f, 0.88f));
                 g.DrawBezier(pen, P(0.5f, 0.12f), P(0.75f, 0.35f), P(0.75f, 0.65f), P(0.5f, 0.88f));
                 g.DrawLine(pen, P(0.14f, 0.5f), P(0.86f, 0.5f));
+                break;
+
+            case Glyph.Vertices:
+                g.DrawRectangle(pen, x + 0.2f * s, y + 0.2f * s, 0.6f * s, 0.6f * s);
+                g.FillRectangle(brush, R(0.05f, 0.05f, 0.3f, 0.3f));
+                break;
+
+            case Glyph.Edges:
+            {
+                using var thick = new Pen(color, s * 0.24f);
+                g.DrawRectangle(pen, x + 0.2f * s, y + 0.15f * s, 0.65f * s, 0.7f * s);
+                g.DrawLine(thick, P(0.2f, 0.08f), P(0.2f, 0.92f));
+                break;
+            }
+
+            case Glyph.Faces:
+                g.DrawRectangle(pen, x + 0.12f * s, y + 0.12f * s, 0.76f * s, 0.76f * s);
+                g.FillRectangle(brush, R(0.3f, 0.3f, 0.4f, 0.4f));
+                break;
+
+            case Glyph.XRay:
+                g.DrawRectangle(pen, x + 0.1f * s, y + 0.32f * s, 0.56f * s, 0.56f * s);
+                g.DrawRectangle(pen, x + 0.34f * s, y + 0.1f * s, 0.56f * s, 0.56f * s);
+                break;
+
+            case Glyph.Modifier:
+                g.DrawArc(pen, R(0.42f, 0.08f, 0.5f, 0.5f), 60, 270);
+                g.DrawLine(pen, P(0.5f, 0.5f), P(0.12f, 0.88f));
                 break;
 
             case Glyph.Object:

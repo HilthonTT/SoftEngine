@@ -2,6 +2,7 @@ using SoftEngine.Core.Buffers;
 using SoftEngine.Core.Geometry;
 using SoftEngine.Core.Geometry.Primitives;
 using SoftEngine.Core.Gizmos;
+using SoftEngine.Core.Math;
 using SoftEngine.Core.Pipeline;
 using SoftEngine.Core.Rasterization.Painters;
 using SoftEngine.Core.Scenes;
@@ -187,6 +188,28 @@ public class TransformGizmoTests
         Assert.NotEqual(0f, cube.Rotation.ZRoll);
         Assert.Equal(0f, cube.Rotation.XPitch, 5);
         Assert.Equal(0f, cube.Rotation.YYaw, 5);
+    }
+
+    [Fact]
+    public void Drag_OnARing_OfAMeshAlreadyTurned_StillTurnsAboutTheAxisDrawn()
+    {
+        var (scene, gizmo, cube) = Setup(GizmoMode.Rotate);
+        cube.Rotation = new Rotation3D(0.6f, 0.8f, 0.3f);
+
+        var before = cube.Rotation.ToQuaternion();
+        var (x, y) = HandleTip(scene, gizmo, GizmoAxis.X, along: 1f);
+
+        Assert.True(gizmo.Begin(scene, x, y));
+        Assert.Equal(GizmoAxis.Z, gizmo.ActiveAxis);
+
+        gizmo.Drag(scene, x, y - 30);
+        gizmo.End();
+
+        var turn = cube.Rotation.ToQuaternion() * Quaternion.Inverse(before);
+
+        Assert.True(MathF.Abs(turn.Z) > 0.01f, "the ring did not turn the mesh");
+        Assert.Equal(0f, turn.X, 4);
+        Assert.Equal(0f, turn.Y, 4);
     }
 
     [Fact]

@@ -38,6 +38,23 @@ public sealed class EditSession
 
     public MeshSelection Selection { get; private set; }
 
+    /// <summary>The cage a running tool works from, or the one there is when none runs.</summary>
+    public EditMesh Start => _before?.Cage ?? Cage;
+
+    /// <summary>The world direction the selection faces; zero when it has none.</summary>
+    public Vector3 Normal
+    {
+        get
+        {
+            var local = MeshOperators.AverageNormal(Cage, Selection);
+
+            // By the inverse transpose, or an uneven scale tilts it off the surface.
+            return Matrix4x4.Invert(WorldMatrix, out var inverse)
+                ? Vector3.TransformNormal(local, Matrix4x4.Transpose(inverse))
+                : local;
+        }
+    }
+
     /// <summary>Edges to show as a preview, for a tool choosing where to cut.</summary>
     public IReadOnlyList<EdgeKey> Preview { get; set; } = [];
 
@@ -128,8 +145,14 @@ public sealed class EditSession
             return;
         }
 
+        var before = Cage;
         Cage = Mesh.Model?.Cage ?? EditMeshConverter.FromMesh(Mesh);
-        Selection = MeshSelection.None(Selection.Mode);
+
+        // Recoloured, say: the same vertices under the same number of faces is the same shape.
+        if (!ReferenceEquals(before.Vertices, Cage.Vertices) || before.Faces.Length != Cage.Faces.Length)
+        {
+            Selection = MeshSelection.None(Selection.Mode);
+        }
 
         Remember();
     }

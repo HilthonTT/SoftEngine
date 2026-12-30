@@ -1,6 +1,7 @@
 using SoftEngine.Core.Diagnostics;
 using SoftEngine.Core.Geometry;
 using SoftEngine.Core.Math;
+using SoftEngine.Core.Modeling;
 using SoftEngine.Core.Pipeline;
 using SoftEngine.Core.Pipeline.Debugging;
 using SoftEngine.Core.Pipeline.PostProcess;
@@ -55,7 +56,18 @@ public static class SceneSerializer
 
     #region Capture
 
-    public static SceneDocument Capture(Scene scene, RendererSettings? settings = null, PostProcessStack? post = null)
+    /// <param name="scene">The scene to describe.</param>
+    /// <param name="settings">How it is rendered.</param>
+    /// <param name="post">What is done to the image after.</param>
+    /// <param name="sources">
+    /// The meshes the world had when it was loaded, if any may since have been added, deleted or
+    /// modelled on. Without it the world is taken to be as loaded, and only transforms are kept.
+    /// </param>
+    public static SceneDocument Capture(
+        Scene scene,
+        RendererSettings? settings = null,
+        PostProcessStack? post = null,
+        IReadOnlyList<IMesh>? sources = null)
     {
         ArgumentNullException.ThrowIfNull(scene, nameof(scene));
 
@@ -63,7 +75,8 @@ public static class SceneSerializer
         {
             Camera = scene.Camera is { } camera ? new CameraState { Position = camera.Position } : null,
             Projection = CaptureProjection(scene.Projection),
-            Meshes = CaptureMeshes(scene.World),
+            Meshes = CaptureMeshes(scene.World, sources),
+            Removed = CaptureRemoved(scene.World, sources),
             Lights = CaptureLights(scene.World),
             Environment = new EnvironmentState
             {
@@ -100,7 +113,52 @@ public static class SceneSerializer
         _ => null,
     };
 
-    private static List<MeshState>? CaptureMeshes(IWorld? world)
+    private static List<int>? CaptureRemoved(IWorld? world, IReadOnlyList<IMesh>? sources)
+    {
+        if (world is null || sources is null)
+        {
+            return null;
+        }
+
+        var present = new HashSet<IMesh>(world.Meshes, ReferenceEqualityComparer.Instance);
+        var removed = Enumerable.Range(0, sources.Count).Where(i => !present.Contains(sources[i])).ToList();
+
+        return removed.Count > 0 ? removed : null;
+    }
+
+    private static Dictionary<object, int> IndexBy(IReadOnlyList<IMesh>? sources, Func<IMesh, object?> key)
+    {
+        var index = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
+
+        for (var i = 0; i < (sources?.Count ?? 0); i++)
+        {
+            if (key(sources![i]) is { } found)
+            {
+                index.TryAdd(found, i);
+            }
+        }
+
+        return index;
+    }
+
+    private static readonly MaterialState PlainMaterial = CaptureMaterial(new Material());
+
+    private static MaterialState CaptureMaterial(Material material) => new()
+    {
+        Color = Pack(material.Diffuse),
+        Metallic = material.Metallic,
+        Roughness = material.Roughness,
+        Emissive = Pack(material.Emissive),
+        EmissiveStrength = material.EmissiveStrength,
+        Transmission = material.Transmission,
+        IndexOfRefraction = material.IndexOfRefraction,
+    };
+
+    private static bool IsPlain(MaterialState state) => ToJson(state) == ToJson(PlainMaterial);
+
+    private static string ToJson(MaterialState state) => JsonSerializer.Serialize(state, Options);
+
+    private static List<MeshState>? CaptureMeshes(IWorld? world, IReadOnlyList<IMesh>? sources)
     {
         if (world?.Meshes is not { Count: > 0 } meshes)
         {
@@ -109,19 +167,47 @@ public static class SceneSerializer
 
         var states = new List<MeshState>(meshes.Count);
 
+        var indices = IndexBy(sources, mesh => mesh);
+        var materials = IndexBy(sources, mesh => mesh.Material);
+        var parents = IndexBy(sources, mesh => mesh.Parent);
+
         for (var i = 0; i < meshes.Count; i++)
         {
             var mesh = meshes[i];
 
-            states.Add(new MeshState
+            var index = sources is null ? i : indices.GetValueOrDefault(mesh, -1);
+            var state = new MeshState
             {
-                Index = i,
+                Index = index,
                 Position = mesh.Position,
                 Rotation = new Vector3(mesh.Rotation.XPitch, mesh.Rotation.YYaw, mesh.Rotation.ZRoll),
                 Scale = mesh.Scale,
                 Visible = mesh.Visible,
                 Opacity = mesh.Opacity,
-            });
+            };
+
+            states.Add(state);
+
+            if (sources is null || mesh is not Mesh concrete)
+            {
+                continue;
+            }
+
+            state.Name = concrete.Name;
+
+            if (concrete.Model is not null || index < 0)
+            {
+                state.Geometry = GeometryState.Of(concrete.Model ?? new MeshModel(EditMeshConverter.FromMesh(concrete)));
+            }
+
+            var material = CaptureMaterial(concrete.Material);
+            state.Material = index < 0 || !IsPlain(material) ? material : null;
+
+            if (index < 0)
+            {
+                state.MaterialOf = materials.TryGetValue(concrete.Material, out var shared) ? shared : null;
+                state.ParentOf = concrete.Parent is { } parent && parents.TryGetValue(parent, out var sibling) ? sibling : null;
+            }
         }
 
         return states;
@@ -324,7 +410,7 @@ public static class SceneSerializer
             scene.Projection = projection;
         }
 
-        ApplyMeshes(document.Meshes, scene.World);
+        ApplyMeshes(document.Meshes, document.Removed, scene.World);
         ApplyLights(document.Lights, scene.World);
 
         if (document.Environment is { } environment)
@@ -369,21 +455,67 @@ public static class SceneSerializer
         _ => null,
     };
 
-    private static void ApplyMeshes(List<MeshState>? states, IWorld? world)
+    private static void ApplyMeshes(List<MeshState>? states, List<int>? removed, IWorld? world)
     {
-        if (states is null || world?.Meshes is not { } meshes)
+        if (world?.Meshes is not { } meshes)
         {
             return;
         }
 
-        foreach (var state in states)
+        // Every index in the document counts in the world as it was loaded.
+        var sources = meshes.ToArray();
+
+        IMesh? Source(int? index) => index is { } i && (uint)i < (uint)sources.Length ? sources[i] : null;
+
+        // Read before anything changes, so a document that is broken leaves the world alone.
+        var models = (states ?? []).ConvertAll(state => state.Geometry?.ToModel());
+
+        if (removed is not null)
         {
-            if ((uint)state.Index >= (uint)meshes.Count)
+            var gone = removed.Select(index => Source(index)).OfType<IMesh>().ToHashSet<IMesh>(ReferenceEqualityComparer.Instance);
+            meshes.RemoveAll(gone.Contains);
+        }
+
+        for (var i = 0; i < models.Count; i++)
+        {
+            var state = states![i];
+
+            if (Source(state.Index) is not { } mesh)
             {
-                continue;
+                if (state.Index >= 0 || models[i] is null)
+                {
+                    continue;
+                }
+
+                mesh = new Mesh([], []) { Parent = Source(state.ParentOf)?.Parent };
+                meshes.Add(mesh);
             }
 
-            var mesh = meshes[state.Index];
+            if (mesh is Mesh { IsEditable: true } editable)
+            {
+                editable.Name = state.Name ?? editable.Name;
+
+                if (models[i] is { } model)
+                {
+                    editable.SetModel(model);
+                }
+
+                if (Source(state.MaterialOf)?.Material is { } shared)
+                {
+                    editable.Material = shared;
+                }
+            }
+
+            if (state.Material is { } material && mesh.Material is { } target)
+            {
+                target.Diffuse = Unpack(material.Color);
+                target.Metallic = material.Metallic;
+                target.Roughness = material.Roughness;
+                target.Emissive = material.Emissive is null ? ColorRGB.Black : Unpack(material.Emissive);
+                target.EmissiveStrength = material.EmissiveStrength;
+                target.Transmission = material.Transmission;
+                target.IndexOfRefraction = material.IndexOfRefraction;
+            }
 
             mesh.Position = state.Position;
             mesh.Scale = state.Scale;
