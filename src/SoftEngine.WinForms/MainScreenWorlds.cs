@@ -80,7 +80,7 @@ public sealed partial class MainScreen
 
             if (panel3D1.Scene?.Camera is ArcBallCamera arcBall)
             {
-                arcBall.Rotation = Quaternion.Identity;
+                arcBall.Rotation = setup.CameraRotation;
             }
             panel3D1.Scene?.Camera.Position = setup.CameraPosition;
 

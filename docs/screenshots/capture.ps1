@@ -10,7 +10,9 @@
     * Window shots - the whole editor, captured from the screen once a scene has loaded. These
       are what README.md shows the application with.
 
-    And one animation, modelling.gif, drawn by modelling.cs and put together by ffmpeg.
+    And one animation, modelling.gif, drawn by modelling.cs and put together by ffmpeg, and the
+    card GitHub shows for a link to the repository, docs/social-preview.png. That one has to be
+    uploaded by hand: Settings > General > Social preview.
 
     The viewer runs against a throwaway settings file (SOFTENGINE_VIEWER_SETTINGS), so the
     screenshots start from defaults - the CPU rasterizer, the default layout - and leave your
@@ -74,6 +76,8 @@ function Test-Wanted([string] $name) {
 # Renders: name, viewport size, and any extra viewer arguments.
 $renders = @(
     @{ Name = 'pbr-spheres';      Size = '1280x720' },
+    @{ Name = 'chess';            Size = '1280x720' },
+    @{ Name = 'town';             Size = '1280x720' },
     @{ Name = 'shadows';          Size = '1280x720' },
     @{ Name = 'post-processing';  Size = '1280x720' },
     @{ Name = 'reflections';      Size = '1280x720' },
@@ -117,7 +121,7 @@ if (Test-Wanted 'modelling') {
     New-Item -ItemType Directory -Force $frames | Out-Null
 
     try {
-        dotnet run -c Release (Join-Path $here 'modelling.cs') -- $frames (Join-Path $scenes 'modelling.scene.json') | Out-Host
+        dotnet run -c Release (Join-Path $here 'modelling.cs') -- $frames | Out-Host
         if ($LASTEXITCODE -ne 0) { throw 'modelling.cs failed.' }
 
         ffmpeg -y -loglevel error -framerate 20 -i (Join-Path $frames '%04d.png') `
@@ -130,12 +134,69 @@ if (Test-Wanted 'modelling') {
     }
 }
 
+# The social preview: a render with the name set over its quieter side.
+if (Test-Wanted 'social-preview') {
+    Remove-Item $settings -ErrorAction SilentlyContinue
+    Write-Host 'card    social-preview'
+
+    $raw = Join-Path ([IO.Path]::GetTempPath()) "softengine-social-$PID.png"
+    $scene = Join-Path $scenes 'social-preview.scene.json'
+    # Mesh 18 of the chess set is the white knight that is out.
+    $process = Start-Process -FilePath $exe -PassThru -ArgumentList @(
+        "`"$scene`"", '--viewport', '1280x640', '--select', '18', '--edit', '--screenshot', "`"$raw`"")
+    if (-not $process.WaitForExit(180000)) {
+        Stop-Process -Id $process.Id -Force
+        throw 'social-preview did not finish.'
+    }
+    if ($process.ExitCode -ne 0) { throw "social-preview failed with exit code $($process.ExitCode)." }
+
+    $card = New-Object System.Drawing.Bitmap 1280, 640
+    $render = [System.Drawing.Image]::FromFile($raw)
+    $logo = [System.Drawing.Image]::FromFile((Join-Path $root 'docs\logo\softengine-256.png'))
+    $g = [System.Drawing.Graphics]::FromImage($card)
+    $g.SmoothingMode = 'AntiAlias'
+    $g.InterpolationMode = 'HighQualityBicubic'
+    $g.PixelOffsetMode = 'HighQuality'
+    $g.TextRenderingHint = 'AntiAliasGridFit'
+    $g.DrawImage($render, 0, 0, 1280, 640)
+
+    $area = New-Object System.Drawing.Rectangle 500, 0, 780, 640
+    $shade = New-Object System.Drawing.Drawing2D.LinearGradientBrush $area, ([System.Drawing.Color]::Transparent), ([System.Drawing.Color]::Black), 0.0
+    $blend = New-Object System.Drawing.Drawing2D.ColorBlend 3
+    $blend.Colors = @([System.Drawing.Color]::FromArgb(0, 24, 24, 26), [System.Drawing.Color]::FromArgb(232, 24, 24, 26), [System.Drawing.Color]::FromArgb(246, 24, 24, 26))
+    $blend.Positions = @([single]0, [single]0.3, [single]1)
+    $shade.InterpolationColors = $blend
+    # A pixel in: the brush wraps round to its far end on the first column.
+    $g.FillRectangle($shade, 501, 0, 779, 640)
+
+    $units = [System.Drawing.GraphicsUnit]::Pixel
+    $title = New-Object System.Drawing.Font 'Segoe UI', 76, ([System.Drawing.FontStyle]::Bold), $units
+    $lead = New-Object System.Drawing.Font 'Segoe UI', 32, ([System.Drawing.FontStyle]::Regular), $units
+    $small = New-Object System.Drawing.Font 'Segoe UI', 25, ([System.Drawing.FontStyle]::Regular), $units
+    $white = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
+    $soft = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(206, 208, 212))
+    $orange = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 160, 64))
+
+    $g.DrawImage($logo, 764, 92, 104, 104)
+    $g.DrawString('SoftEngine', $title, $white, 752, 206)
+    $g.DrawString('Model it. Light it. Render it.', $lead, $orange, 762, 318)
+    $g.DrawString("A 3D editor and software renderer`nwritten from scratch in C#", $small, $soft, 762, 384)
+    $g.DrawString('Edit Mode  ·  Modifiers  ·  Path tracing', $small, $soft, 762, 484)
+
+    $g.Dispose()
+    $render.Dispose()
+    $logo.Dispose()
+    $card.Save((Join-Path $root 'docs\social-preview.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+    $card.Dispose()
+    Remove-Item $raw
+}
+
 # Window shots: name, scene (or none for the default world), extra arguments, and how long to
 # let the scene settle - the Rendering workspace path-traces, which refines for a while.
 $windows = @(
     @{ Name = 'skull';              Scene = 'skull';       Args = @();                                   Wait = 8 },
     @{ Name = 'elephant';           Scene = 'elephant';    Args = @('--select', '0');                    Wait = 12 },
-    @{ Name = 'edit-mode';          Scene = 'modelling';   Args = @('--edit', '--tab', 'Modifiers');     Wait = 6 },
+    @{ Name = 'edit-mode';          Scene = 'edit-mode';   Args = @('--select', '18', '--edit', '--tab', 'Modifiers'); Wait = 8 },
     @{ Name = 'parrot';             Scene = 'parrot';      Args = @('--workspace', 'Shading');           Wait = 10 },
     @{ Name = 'workspace-debugging'; Scene = 'shadows';    Args = @('--workspace', 'Debugging');         Wait = 10 },
     @{ Name = 'workspace-rendering'; Scene = 'pbr-spheres'; Args = @('--workspace', 'Rendering');        Wait = 30 }

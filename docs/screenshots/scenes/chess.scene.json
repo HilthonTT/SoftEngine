@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "world": {
+    "demo": "chess"
+  },
+  "shadows": {
+    "enabled": true,
+    "resolution": 4096,
+    "cascadeCount": 1
+  },
+  "rendering": {
+    "painter": "pbr",
+    "gammaCorrect": true,
+    "highDynamicRange": true,
+    "backFaceCulling": true,
+    "superSampling": 2,
+    "textureFiltering": true,
+    "trilinearFiltering": true
+  },
+  "post": {
+    "ssao": {
+      "enabled": true
+    },
+    "toneMap": {
+      "enabled": true
+    }
+  }
+}

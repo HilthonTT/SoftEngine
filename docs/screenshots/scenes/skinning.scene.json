@@ -42,12 +42,5 @@
     "vignette": {
       "enabled": false
     }
-  },
-  "camera": {
-    "position": [
-      0,
-      8,
-      -70
-    ]
   }
 }

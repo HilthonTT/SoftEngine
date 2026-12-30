@@ -1,4 +1,5 @@
-﻿using SoftEngine.Core.Geometry.Primitives;
+﻿using SoftEngine.Core.Geometry;
+using SoftEngine.Core.Geometry.Primitives;
 using SoftEngine.Core.Scenes;
 using SoftEngine.Core.Scenes.Graph;
 using SoftEngine.WinForms.Demos;
@@ -121,5 +122,68 @@ public class DemoCatalogTests
     public void BuildWorldFromFile_RejectsFormatsItCannotRead()
     {
         Assert.Throws<NotSupportedException>(() => DemoCatalog.BuildWorldFromFile("model.fbx", progress: null));
+    }
+
+    [Theory]
+    [MemberData(nameof(DemoIds))]
+    public void Demos_OpenWithTheirSubjectInView(string id)
+    {
+        // Colonnades and towns run past the edges on purpose, and an empty world has no subject.
+        if (id is "empty" or "cascades" or "town" or "bigtown")
+        {
+            return;
+        }
+
+        var setup = DemoCatalog.Build(id, progress: null);
+        var view = Matrix4x4.CreateFromQuaternion(setup.CameraRotation) * Matrix4x4.CreateTranslation(setup.CameraPosition);
+        var clip = view * (setup.Projection ?? DemoCatalog.ProjectionFor(setup)).ProjectionMatrix(1600, 1000);
+
+        var (low, high) = (new Vector2(float.MaxValue), new Vector2(float.MinValue));
+
+        foreach (var mesh in setup.World.Meshes.Where(mesh => (mesh as Mesh)?.Name is not ("Floor" or "Ground" or "Table")))
+        {
+            var toClip = mesh.WorldMatrix * clip;
+
+            foreach (var vertex in mesh.Vertices)
+            {
+                var at = Vector4.Transform(vertex, toClip);
+                Assert.True(at.W > 0f, "something is behind the camera");
+
+                var screen = new Vector2(at.X, at.Y) / at.W;
+                (low, high) = (Vector2.Min(low, screen), Vector2.Max(high, screen));
+            }
+        }
+
+        Assert.True(low.X > -1.05f && low.Y > -1.05f && high.X < 1.05f && high.Y < 1.05f, $"{id} reaches from {low} to {high}");
+        Assert.True(MathF.Max(high.X - low.X, high.Y - low.Y) > 0.5f, $"{id} is a speck: {low} to {high}");
+    }
+
+    [Fact]
+    public void Chess_HasEveryPiece_WithItsCageAndModifier()
+    {
+        var world = DemoCatalog.Build("chess", progress: null).World;
+        var pieces = world.Meshes.OfType<Mesh>()
+            .Where(mesh => mesh.Name!.StartsWith("White ", StringComparison.Ordinal) || mesh.Name.StartsWith("Black ", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(32, pieces.Count);
+
+        Assert.All(pieces, piece =>
+        {
+            Assert.True(piece.IsEditable);
+            Assert.Single(piece.Model!.Modifiers);
+            Assert.True(piece.Triangles.Length > piece.Model.Cage.Faces.Length * 2);
+            Assert.InRange(piece.Vertices.Min(at => at.Y), -1e-3f, 0.02f);
+        });
+    }
+
+    [Theory]
+    [InlineData("littletown")]
+    [InlineData("cubes")]
+    public void ScatteredDemos_AreTheSameEveryTime(string id)
+    {
+        var (first, second) = (DemoCatalog.Build(id, null).World.Meshes, DemoCatalog.Build(id, null).World.Meshes);
+
+        Assert.Equal(first.Select(mesh => mesh.WorldMatrix), second.Select(mesh => mesh.WorldMatrix));
     }
 }

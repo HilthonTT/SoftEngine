@@ -1,11 +1,10 @@
 #:project ../../src/SoftEngine.Core/SoftEngine.Core.csproj
 #:property PublishAot=false
-#:property JsonSerializerIsReflectionEnabledByDefault=true
 
-// Draws the frames of modelling.gif, a cube worked into a cup with the editor's own tools, and
-// saves the result as the scene the Edit Mode screenshot opens. Run by capture.ps1.
+// Draws the frames of modelling.gif, a cube worked into a cup with the editor's own tools. Run by
+// capture.ps1.
 //
-//     dotnet run modelling.cs -- <folder for frames> <scene file to write>
+//     dotnet run modelling.cs -- <folder for frames>
 
 using SoftEngine.Core.Buffers;
 using SoftEngine.Core.Geometry;
@@ -14,14 +13,12 @@ using SoftEngine.Core.Imaging;
 using SoftEngine.Core.Modeling;
 using SoftEngine.Core.Modeling.Modifiers;
 using SoftEngine.Core.Pipeline;
-using SoftEngine.Core.Pipeline.PostProcess;
 using SoftEngine.Core.Rasterization;
 using SoftEngine.Core.Rasterization.Painters;
 using SoftEngine.Core.Scenes;
 using SoftEngine.Core.Scenes.Cameras;
 using SoftEngine.Core.Scenes.Lights;
 using SoftEngine.Core.Scenes.Projections;
-using SoftEngine.Core.Scenes.Serialization;
 using System.Numerics;
 
 const int Width = 640, Height = 400, Factor = 2;
@@ -70,16 +67,6 @@ for (var level = 1; level <= 3; level++)
 
 renderer.Settings.EditSession = null;
 Hold(36);
-
-box.SetModel(box.Model! with { Modifiers = [new SubdivisionModifier(2)] });
-var document = SceneSerializer.Capture(scene, new RendererSettings { ShowXZGrid = true }, new PostProcessStack(), [box]);
-document.World = new() { Demo = "cube" };
-
-var tilted = Quaternion.Concatenate(
-    Quaternion.CreateFromAxisAngle(Vector3.UnitY, -0.2f), Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.6f));
-
-document.Camera = new() { Position = new Vector3(0f, 0f, -7f), Orientation = tilted, ReferenceDistance = 7f };
-SceneSerializer.Save(args[1], document);
 
 Console.WriteLine($"{frame} frames");
 

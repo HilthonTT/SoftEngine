@@ -50,8 +50,9 @@ internal static class ModelDemos
         var world = new SimpleWorld();
 
         world.Meshes.AddRange(ColladaImporter.HackyImportCollada(DemoDefaults.ModelPath("teapot.dae"), progress));
+        AddStudioLights(world);
 
-        return new WorldSetup(world, DemoDefaults.CameraPosition, null);
+        return new WorldSetup(world, new Vector3(0, 0, -9f), null);
     }
 
     public static WorldSetup Elefant(IProgress<float>? progress)
@@ -85,7 +86,7 @@ internal static class ModelDemos
 
         world.Lights.Add(new PointLight { Position = new Vector3(150, 200, 400) });
 
-        return new WorldSetup(world, new Vector3(0, 0, -500), null);
+        return new WorldSetup(world, new Vector3(0, -88, -320), null);
     }
 
     public static WorldSetup BoneChainRig(IProgress<float>? progress)
@@ -94,25 +95,28 @@ internal static class ModelDemos
 
         var world = new SimpleWorld();
 
-        var rig = BoneChain.Create(bones, boneLength: 2.2f, radius: 0.75f, sides: 20);
+        var rig = BoneChain.Create(bones, boneLength: 2.2f, radius: 0.75f, sides: 32);
 
         world.Root = rig.Root;
+        rig.Mesh.Name = "Chain";
+        rig.Mesh.Material = DemoShapes.Surface(new ColorRGB(196, 124, 88), 0.45f);
+        Array.Fill(rig.Mesh.TriangleColors, rig.Mesh.Material.Diffuse);
         world.Meshes.Add(rig.Mesh);
         world.Players.Add(new AnimationPlayer(rig.Root, BoneChain.Wave(bones)));
 
         world.Lights.Add(new PointLight
         {
-            Position = new Vector3(12, 20, -18),
+            Position = new Vector3(12, 20, 18),
             Color = new ColorRGB(255, 238, 210),
         });
         world.Lights.Add(new PointLight
         {
-            Position = new Vector3(-16, 6, 14),
+            Position = new Vector3(-16, 6, -14),
             Color = new ColorRGB(130, 175, 255),
             Intensity = 0.5f,
         });
 
-        return new WorldSetup(world, new Vector3(0, 8, -34), null) { SkeletonTickSize = 0.9f };
+        return new WorldSetup(world, new Vector3(0, -7.7f, -34), null) { SkeletonTickSize = 0.9f };
     }
 
     public static WorldSetup JulietSkinned(IProgress<float>? progress)
@@ -137,7 +141,7 @@ internal static class ModelDemos
             Intensity = 0.5f,
         });
 
-        return new WorldSetup(world, new Vector3(0, 0, -320), null) { SkeletonTickSize = 3f };
+        return new WorldSetup(world, new Vector3(0, -88, -320), null) { SkeletonTickSize = 3f };
     }
 
     public static WorldSetup ParrotRig(IProgress<float>? progress)
@@ -175,7 +179,7 @@ internal static class ModelDemos
             Intensity = 0.55f,
         });
 
-        return new WorldSetup(world, new Vector3(0, 0, -230), null) { SkeletonTickSize = 5f };
+        return new WorldSetup(world, new Vector3(0, -38, -230), null) { SkeletonTickSize = 5f };
     }
 
     public static WorldSetup Fox(IProgress<float>? progress)

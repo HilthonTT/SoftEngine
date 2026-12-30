@@ -22,6 +22,7 @@ internal static class DemoCatalog
         new("fox", "Fox (animated glTF)", ModelDemos.Fox),
         new("waterbottle", "Water bottle (PBR glTF)", ModelDemos.WaterBottle),
         new("lantern", "Lantern (PBR glTF)", ModelDemos.Lantern),
+        new("chess", "Chess set (modelled)", ChessDemo.Build),
         new("cubes", "Cubes", GeometryDemos.Cubes),
         new("spheres", "Spheres", GeometryDemos.Spheres),
         new("littletown", "Little town", GeometryDemos.LittleTown),
@@ -43,8 +44,16 @@ internal static class DemoCatalog
     public static DemoDefinition? Find(string id) =>
         Array.Find(All, demo => demo.Id == id);
 
-    public static WorldSetup Build(string id, IProgress<float>? progress) =>
-        Find(id) is { } demo ? demo.Build(progress) : Empty(progress);
+    public static WorldSetup Build(string id, IProgress<float>? progress)
+    {
+        var setup = Find(id) is { } demo ? demo.Build(progress) : Empty(progress);
+
+        // Puts the node tree where the demo moved it. Playing does so on every frame, but a world
+        // with nothing to play would stay where its file left it.
+        setup.World.Update(0f);
+
+        return setup;
+    }
 
     /// <summary>
     /// A projection whose far plane contains the whole world. Each mesh's reach is measured in

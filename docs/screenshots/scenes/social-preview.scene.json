@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "world": {
+    "demo": "chess"
+  },
+  "camera": {
+    "position": [0.7442, -0.4588, -4.3484],
+    "orientation": [0.06858, -0.75058, -0.07889, 0.65247],
+    "referenceDistance": 2.95
+  },
+  "shadows": {
+    "enabled": true,
+    "resolution": 4096,
+    "cascadeCount": 1
+  },
+  "rendering": {
+    "painter": "pbr",
+    "gammaCorrect": true,
+    "highDynamicRange": true,
+    "backFaceCulling": true,
+    "superSampling": 2,
+    "textureFiltering": true,
+    "trilinearFiltering": true
+  },
+  "post": {
+    "ssao": {
+      "enabled": true
+    },
+    "toneMap": {
+      "enabled": true
+    }
+  }
+}

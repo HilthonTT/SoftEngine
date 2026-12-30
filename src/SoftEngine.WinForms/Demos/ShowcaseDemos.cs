@@ -11,31 +11,42 @@ namespace SoftEngine.WinForms.Demos;
 
 internal static class ShowcaseDemos
 {
+    private static Quaternion Tilt(float degrees) => Quaternion.CreateFromAxisAngle(Vector3.UnitX, degrees * MathF.PI / 180f);
+
     public static WorldSetup Primitives(IProgress<float>? progress)
     {
         var world = new SimpleWorld();
 
-        world.Lights.Add(new DirectionalLight { Direction = new Vector3(-0.4f, -0.8f, 0.4f) });
+        world.Lights.Add(new DirectionalLight { Direction = new Vector3(-0.4f, -0.8f, -0.6f) });
 
         var checker = Texture.Checkerboard(256, 8, new ColorRGB(225, 225, 230), new ColorRGB(98, 88, 158));
 
         world.Meshes.Add(new PlaneMesh(48f, 48f, 8, 8, uvScale: 12f)
         {
+            Name = "Floor",
             Position = new Vector3(0, -3f, 0),
             Texture = checker,
         });
 
-        world.Meshes.Add(new UvSphere(1.6f) { Position = new Vector3(-7.5f, -1.4f, 0), Texture = checker });
-        world.Meshes.Add(new Cylinder(1.4f, 3.2f) { Position = new Vector3(-2.5f, -1.4f, 0), Texture = checker });
-        world.Meshes.Add(new Cone(1.5f, 3.2f) { Position = new Vector3(2.5f, -1.4f, 0), Texture = checker });
-        world.Meshes.Add(new Torus(1.5f, 0.5f)
+        world.Meshes.Add(new UvSphere(1.6f, 48, 24) { Name = "UV sphere", Position = new Vector3(-8.4f, -1.4f, 0), Texture = checker });
+        world.Meshes.Add(new Cylinder(1.3f, 3.2f, 48) { Name = "Cylinder", Position = new Vector3(-4.2f, -1.4f, 0), Texture = checker });
+        world.Meshes.Add(new Cone(1.5f, 3.2f, 48) { Name = "Cone", Position = new Vector3(0f, -1.4f, 0), Texture = checker });
+        world.Meshes.Add(new Torus(1.5f, 0.5f, 48, 24)
         {
-            Position = new Vector3(7.5f, -1f, 0),
+            Name = "Torus",
+            Position = new Vector3(4.4f, -1f, 0),
             Rotation = new Rotation3D(70, 0, 0).ToRad(),
             Texture = checker,
         });
+        world.Meshes.Add(new Box(2.5f, 2.5f, 2.5f)
+        {
+            Name = "Cube",
+            Position = new Vector3(8.6f, -1.75f, 0),
+            Rotation = new Rotation3D(0, -35, 0).ToRad(),
+            Texture = checker,
+        });
 
-        return new WorldSetup(world, new Vector3(0, 2f, -16f), null);
+        return new WorldSetup(world, new Vector3(0, 1f, -20f), null) { CameraRotation = Tilt(12f) };
     }
 
     public static WorldSetup Transparency(IProgress<float>? progress)
@@ -44,20 +55,19 @@ internal static class ShowcaseDemos
 
         world.Lights.Add(new DirectionalLight { Direction = new Vector3(-0.4f, -0.7f, -1f) });
 
-        var floor = new Cube { Position = new Vector3(0, -3.5f, 0), Scale = new Vector3(14, 0.5f, 14) };
-        Array.Fill(floor.TriangleColors, ColorRGB.Gray);
+        var floor = DemoShapes.Block("Floor", new Vector3(0, -3.5f, 0), new Vector3(14, 0.5f, 14), DemoShapes.Surface(ColorRGB.Gray));
         world.Meshes.Add(floor);
 
-        var solid = new IcoSphere(2) { Position = new Vector3(0, 0, 2.5f), Scale = new Vector3(1.5f, 1.5f, 1.5f) };
-        Array.Fill(solid.TriangleColors, new ColorRGB(220, 60, 50));
+        var solid = new IcoSphere(4) { Position = new Vector3(0, 0, 2.5f), Scale = new Vector3(1.5f, 1.5f, 1.5f) };
+        solid.Wear(DemoShapes.Surface(new ColorRGB(220, 60, 50), 0.35f));
         world.Meshes.Add(solid);
 
-        var glass = new IcoSphere(2) { Position = new Vector3(-1.8f, 0, 0), Scale = new Vector3(2, 2, 2), Opacity = 0.55f };
-        Array.Fill(glass.TriangleColors, new ColorRGB(70, 200, 120));
+        var glass = new IcoSphere(4) { Position = new Vector3(-1.8f, 0, 0), Scale = new Vector3(2, 2, 2), Opacity = 0.55f };
+        glass.Wear(DemoShapes.Surface(new ColorRGB(70, 200, 120), 0.35f));
         world.Meshes.Add(glass);
 
-        var mist = new IcoSphere(2) { Position = new Vector3(1.8f, 0, -1f), Scale = new Vector3(2, 2, 2), Opacity = 0.35f };
-        Array.Fill(mist.TriangleColors, new ColorRGB(80, 140, 255));
+        var mist = new IcoSphere(4) { Position = new Vector3(1.8f, 0, -1f), Scale = new Vector3(2, 2, 2), Opacity = 0.35f };
+        mist.Wear(DemoShapes.Surface(new ColorRGB(80, 140, 255), 0.35f));
         world.Meshes.Add(mist);
 
         return new WorldSetup(world, new Vector3(0, 0, -12), null);
@@ -67,34 +77,33 @@ internal static class ShowcaseDemos
     {
         var world = new SimpleWorld();
 
-        world.Lights.Add(new DirectionalLight { Direction = new Vector3(-0.3f, -1f, 0.35f) });
+        world.Lights.Add(new DirectionalLight { Direction = new Vector3(-0.55f, -1f, -0.3f) });
 
-        var ground = new Cube { Position = new Vector3(0, -4f, 0), Scale = new Vector3(26, 0.5f, 26) };
-        Array.Fill(ground.TriangleColors, new ColorRGB(190, 188, 182));
+        var ground = DemoShapes.Block("Ground", new Vector3(0, -4f, 0), new Vector3(26, 0.5f, 26), DemoShapes.Surface(new ColorRGB(190, 188, 182)));
         world.Meshes.Add(ground);
 
-        var pillar = new Cube { Position = new Vector3(-5.5f, -1.2f, -1f), Scale = new Vector3(1.4f, 5f, 1.4f) };
-        Array.Fill(pillar.TriangleColors, new ColorRGB(150, 120, 90));
+        var pillar = DemoShapes.Block("Pillar", new Vector3(-5.5f, -1.2f, -1f), new Vector3(1.4f, 5f, 1.4f), DemoShapes.Surface(new ColorRGB(150, 120, 90)));
         world.Meshes.Add(pillar);
 
-        var beam = new Cube
+        var beam = new Box
         {
+            Name = "Beam",
             Position = new Vector3(1f, 3f, -1f),
             Scale = new Vector3(9f, 0.5f, 0.6f),
             Rotation = new Rotation3D(0, 0, 10).ToRad(),
         };
-        Array.Fill(beam.TriangleColors, new ColorRGB(150, 120, 90));
+        beam.Wear(DemoShapes.Surface(new ColorRGB(150, 120, 90), 0.35f));
         world.Meshes.Add(beam);
 
-        var ball = new IcoSphere(3) { Position = new Vector3(2f, 0.2f, 3f), Scale = new Vector3(1.8f, 1.8f, 1.8f) };
-        Array.Fill(ball.TriangleColors, new ColorRGB(200, 70, 60));
+        var ball = new IcoSphere(4) { Position = new Vector3(2f, 0.2f, 3f), Scale = new Vector3(1.8f, 1.8f, 1.8f) };
+        ball.Wear(DemoShapes.Surface(new ColorRGB(200, 70, 60), 0.35f));
         world.Meshes.Add(ball);
 
-        var small = new IcoSphere(3) { Position = new Vector3(-2f, -0.8f, 1.5f) };
-        Array.Fill(small.TriangleColors, new ColorRGB(70, 150, 210));
+        var small = new IcoSphere(4) { Position = new Vector3(-2f, -0.8f, 1.5f) };
+        small.Wear(DemoShapes.Surface(new ColorRGB(70, 150, 210), 0.35f));
         world.Meshes.Add(small);
 
-        return new WorldSetup(world, new Vector3(0, 0, -24), null);
+        return new WorldSetup(world, new Vector3(0, 0, -24), null) { CameraRotation = Tilt(10f) };
     }
 
     public static WorldSetup CascadedShadows(IProgress<float>? progress)
@@ -108,24 +117,25 @@ internal static class ShowcaseDemos
             new Vector3(60f, 1f, 340f),
             new ColorRGB(190, 188, 182)));
 
+        var column = DemoShapes.ToMesh(DemoShapes.Column(), DemoShapes.Surface(new ColorRGB(196, 172, 140)));
+        var beam = DemoShapes.ToMesh(DemoShapes.Beam(), DemoShapes.Surface(new ColorRGB(178, 148, 116)));
+
         for (var i = 0; i < 24; i++)
         {
             var z = -8f - i * 13f;
 
-            world.Meshes.Add(ColoredBox(
-                new Vector3(-9f, -1.5f, z),
-                new Vector3(2.4f, 8f, 2.4f),
-                new ColorRGB(150, 120, 90)));
+            Stand(column, "Column", new Vector3(-9f, -1.5f, z), new Vector3(2.4f, 8f, 2.4f));
+            Stand(column, "Column", new Vector3(9f, -1.5f, z), new Vector3(2.4f, 8f, 2.4f));
+            Stand(beam, "Beam", new Vector3(0f, 3f, z), new Vector3(22f, 1f, 1.6f));
+        }
 
-            world.Meshes.Add(ColoredBox(
-                new Vector3(9f, -1.5f, z),
-                new Vector3(2.4f, 8f, 2.4f),
-                new ColorRGB(150, 120, 90)));
-
-            world.Meshes.Add(ColoredBox(
-                new Vector3(0f, 3f, z),
-                new Vector3(22f, 1f, 1.6f),
-                new ColorRGB(170, 140, 110)));
+        void Stand(Mesh pattern, string name, Vector3 position, Vector3 size)
+        {
+            var mesh = pattern.Duplicate();
+            mesh.Name = name;
+            mesh.Position = position;
+            mesh.Scale = size;
+            world.Meshes.Add(mesh);
         }
 
         return new WorldSetup(world, new Vector3(0, -1f, 16f), null);
@@ -178,7 +188,7 @@ internal static class ShowcaseDemos
         {
             for (var column = 0; column < columns; column++)
             {
-                var sphere = new IcoSphere(3)
+                var sphere = new IcoSphere(4)
                 {
                     Position = new Vector3(
                         (column - (columns - 1) / 2f) * spacing,
@@ -186,7 +196,8 @@ internal static class ShowcaseDemos
                         0f),
                 };
 
-                sphere.Material.Diffuse = albedo;
+                sphere.Name = "Sphere";
+                sphere.Wear(DemoShapes.Surface(albedo));
                 sphere.Material.Metallic = row / (float)(rows - 1);
 
                 sphere.Material.Roughness = 0.06f + 0.94f * column / (columns - 1f);
@@ -223,11 +234,12 @@ internal static class ShowcaseDemos
 
         world.Lights.Add(new DirectionalLight
         {
-            Direction = new Vector3(-0.45f, -0.8f, 0.5f),
+            Direction = new Vector3(-0.45f, -0.8f, -0.5f),
             Color = new ColorRGB(255, 246, 232),
         });
 
         var floor = ColoredBox(new Vector3(0, -2.5f, 0), new Vector3(30f, 0.5f, 30f), new ColorRGB(70, 82, 104));
+        floor.Name = "Floor";
         floor.Material.Diffuse = new ColorRGB(70, 82, 104);
         floor.Material.Roughness = 0.08f;
         floor.Material.Metallic = 0.35f;
@@ -249,20 +261,9 @@ internal static class ShowcaseDemos
             world.Meshes.Add(block);
         }
 
-        return new WorldSetup(world, new Vector3(0, 1.5f, -20f), null);
+        return new WorldSetup(world, new Vector3(0, 0.6f, -20f), null) { CameraRotation = Tilt(9f) };
     }
 
-    private static Mesh ColoredBox(Vector3 position, Vector3 scale, ColorRGB color)
-    {
-        var source = new Cube();
-
-        var colors = new ColorRGB[source.Triangles.Length];
-        Array.Fill(colors, color);
-
-        return new Mesh(source.Vertices, source.Triangles, source.NormVertices, colors)
-        {
-            Position = position,
-            Scale = scale,
-        };
-    }
+    private static Mesh ColoredBox(Vector3 position, Vector3 scale, ColorRGB color) =>
+        DemoShapes.Block("Block", position, scale, DemoShapes.Surface(color));
 }

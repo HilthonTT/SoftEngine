@@ -801,6 +801,8 @@ a quaternion, the way **R** does.
 
 ### Modelling
 
+![Edit Mode on a chess knight](docs/screenshots/edit-mode.png)
+
 **Tab** opens a mesh in Edit Mode. What is edited is not its triangles but an
 [`EditMesh`](src/SoftEngine.Core/Modeling/EditMesh.cs): polygons over shared vertices, read off the
 triangles the first time by welding what coincides and pairing triangles back into quads. The
@@ -816,6 +818,9 @@ about the normal or the texture.
 - **Modifiers are kept beside the cage, not worked into it**
   ([`MeshModel`](src/SoftEngine.Core/Modeling/MeshModel.cs)): the mesh drawn is the cage run through
   them. They stop at 400,000 faces rather than take the machine down with a slip of a slider.
+- **The bundled chess set is made with these tools** ([`ChessDemo`](src/SoftEngine.WinForms/Demos/ChessDemo.cs)):
+  turned profiles and skins from [`MeshShapes`](src/SoftEngine.Core/Modeling/MeshShapes.cs), then
+  extrudes and insets. Each piece keeps its cage and its modifier, so Tab opens it as it was modelled.
 - **The cage is an overlay**, drawn by the pass both rasterizers share and tested against the frame's
   own depth. Picking reads that depth too, so what can be clicked is what can be seen. The path tracer
   draws no overlays, so entering Edit Mode goes back to the rasterizer.

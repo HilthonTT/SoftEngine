@@ -16,6 +16,14 @@ workspaces, with Blender's keys — renders live into a bitmap; a CLI renders he
 OpenGL backend can fill the same frame on a graphics adapter for comparison, and a path tracer can
 render it as a reference.
 
+![Edit Mode on a chess knight: its cage, and the smooth piece a subdivision modifier makes of it](docs/screenshots/edit-mode.png)
+
+*The knight's cage in **Edit Mode**, and the smooth piece its subdivision modifier makes of it.*
+
+| ![A cube inset, extruded, cut and smoothed into a cup](docs/screenshots/modelling.gif) | ![The chess set](docs/screenshots/chess.png) |
+| :--: | :--: |
+| From a cube to a cup: inset, extrude, loop cut, scale, subdivide | The chess set — every piece modelled with the same tools (**File ▸ Load Bundled Scene**) |
+
 ![The editor with the skull model (31k triangles), Gouraud shading on the CPU](docs/screenshots/skull.png)
 
 | ![Elephant, selected, with its transform in the Object tab](docs/screenshots/elephant.png) | ![Parrot in the Shading workspace](docs/screenshots/parrot.png) |
@@ -63,6 +71,10 @@ render it as a reference.
 | :--: | :--: |
 | Shadow mapping | Normal mapping — only the left cube has a normal map |
 
+![A little town of modelled houses](docs/screenshots/town.png)
+
+*Little town: a few houses' worth of geometry, shared by every house in it.*
+
 ![Screen-space reflections](docs/screenshots/reflections.png)
 
 *Screen-space reflections: the blocks are reflected in a polished floor, each in its own colour.*
@@ -72,8 +84,8 @@ render it as a reference.
 ```bash
 dotnet build SoftEngine.slnx
 dotnet run --project src/SoftEngine.WinForms                  # interactive viewer
-dotnet test --project tests/SoftEngine.Core.Tests             # 1063 tests
-dotnet test --project tests/SoftEngine.WinForms.Tests         # 135 viewer tests, Windows only
+dotnet test --project tests/SoftEngine.Core.Tests             # 1067 tests
+dotnet test --project tests/SoftEngine.WinForms.Tests         # 164 viewer tests, Windows only
 dotnet run -c Release --project bench/SoftEngine.Benchmarks   # Release, or you measure the debugger
 ```
 
@@ -129,10 +141,6 @@ on the way out), **Debugging** opens the graphics debugger's panels around the v
 the camera and `X` still turns the view. **Esc** deselects and hands them back.
 
 In **Edit Mode**:
-
-![A cube inset, extruded, cut and smoothed into a cup](docs/screenshots/modelling.gif)
-
-![Edit Mode, with a subdivision modifier](docs/screenshots/edit-mode.png)
 
 | Control | Action |
 | --- | --- |
@@ -265,7 +273,7 @@ docs/screenshots/              # every image the docs show, the scenes they are 
 
 ## Testing
 
-`dotnet test --project tests/SoftEngine.Core.Tests` — **1063 tests**. Alongside the unit tests, eighteen
+`dotnet test --project tests/SoftEngine.Core.Tests` — **1067 tests**. Alongside the unit tests, eighteen
 generated scenes are rendered headless at 320×180 and compared against committed PNG baselines, so a
 change that alters the picture shows up in the diff as a picture. `SOFTENGINE_UPDATE_GOLDEN=1` is the
 only way to re-record one, and a failing run drops the actual frame and a diff image beside the
